@@ -212,6 +212,39 @@
                             <div class="bd-line"><span>Còn lại</span><span>@BookingDetailUi.Money(remain)</span></div>
                         }
 
+                        @if (d.Settlement is { } settlement)
+                        {
+                            var payment = BookingDetailUi.FindSettlementPayment(d.BookingId, Model.Payments);
+                            <section class="mt-3" aria-labelledby="booking-settlement-title">
+                                <h2 id="booking-settlement-title">Quyết toán</h2>
+                                @if (settlement.FinalBaseAmount is decimal baseAmount)
+                                {
+                                    <div class="bd-line"><span>Giá chốt cuối</span><span>@BookingDetailUi.Money(baseAmount)</span></div>
+                                }
+                                @foreach (var fee in settlement.Fees)
+                                {
+                                    <div class="bd-line">
+                                        <span>@(string.IsNullOrWhiteSpace(fee.Description) ? DetailsModel.FeeTypeLabel(fee.FeeType) : fee.Description)</span>
+                                        <span>@BookingDetailUi.Money(fee.Amount)</span>
+                                    </div>
+                                }
+                                <div class="bd-line bd-total">
+                                    <span>Tổng chi phí cuối</span><strong>@BookingDetailUi.Money(settlement.FinalAmount)</strong>
+                                </div>
+                                @if (payment is not null)
+                                {
+                                    <div class="bd-line">
+                                        <span>@(payment.PaymentType == "Refund" ? "Đã hoàn lại" : "Đã thu thêm")</span>
+                                        <strong>@BookingDetailUi.Money(payment.Amount)</strong>
+                                    </div>
+                                }
+                                else if (Model.Payments.Count > 0 && Model.Booking?.PaidAmount == settlement.FinalAmount)
+                                {
+                                    <div class="bd-line"><span>Không phát sinh thu thêm hay hoàn lại.</span></div>
+                                }
+                            </section>
+                        }
+
                         @if (d.Deposit is decimal depositBox)
                         {
                             <div class="bd-pay-box">

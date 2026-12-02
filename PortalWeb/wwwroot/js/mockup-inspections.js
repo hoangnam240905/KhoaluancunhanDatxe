@@ -345,8 +345,6 @@
                     <h3>Tình trạng xe</h3>
                     <div class="insp-cond-grid">
                         <div class="insp-cond"><span>🚗 Ngoại thất</span><strong>${r.exterior}</strong></div>
-                        <div class="insp-cond"><span>🪑 Nội thất</span><strong>${r.interior}</strong><small class="mk-muted"> (không có API)</small></div>
-                        <div class="insp-cond"><span>🛞 Lốp xe</span><strong>${r.tires}</strong><small class="mk-muted"> (không có API)</small></div>
                         <div class="insp-cond"><span>🔧 Kỹ thuật</span><strong>${r.technical}</strong></div>
                     </div>
                 </div>

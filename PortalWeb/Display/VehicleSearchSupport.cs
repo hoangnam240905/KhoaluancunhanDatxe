@@ -49,14 +49,15 @@ public static class VehicleSearchSupport
     /// Search load: show all active vehicles; mark period availability using Backend
     /// rentable set + busy-periods (2-hour buffer applied the same way as ScheduleConflictService).
     /// </summary>
-    public static async Task<(IReadOnlyList<SearchVehicleCard> Results, string? Error)> LoadSearchAsync(
+    public static async Task<(IReadOnlyList<SearchVehicleCard> Results, IReadOnlyList<string> Brands, string? Error)> LoadSearchAsync(
         CarRentalApiClient api,
         IReadOnlyList<VehicleTypeResponse> types,
         IReadOnlyList<int>? typeIds,
         IReadOnlyList<int>? seats,
         decimal? priceMax,
         DateTime? startDate,
-        DateTime? endDate)
+        DateTime? endDate,
+        IReadOnlyList<string> brands)
     {
         var ids = PositiveIds(typeIds);
         var seatMin = SeatMin(seats);
@@ -69,11 +70,20 @@ public static class VehicleSearchSupport
             startDate: null,
             endDate: null);
         if (allError is not null)
-            return ([], allError);
+            return ([], [], allError);
 
-        var active = all
-            .Where(v => !string.Equals(v.Status, "Inactive", StringComparison.OrdinalIgnoreCase))
+        var active = all.Where(v => !string.Equals(v.Status, "Inactive", StringComparison.OrdinalIgnoreCase));
+        var brandOptions = active.Select(v => v.Brand)
+            .Concat(brands)
+            .Where(b => !string.IsNullOrWhiteSpace(b))
+            .Select(b => b.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+        var selectedBrands = brands.Where(b => !string.IsNullOrWhiteSpace(b))
+            .Select(b => b.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (selectedBrands.Count > 0)
+            active = active.Where(v => v.Brand is not null && selectedBrands.Contains(v.Brand.Trim()));
 
         HashSet<int> bookableIds;
         if (startDate is DateTime start && endDate is DateTime end)
@@ -86,7 +96,7 @@ public static class VehicleSearchSupport
                 start,
                 end);
             if (bookError is not null)
-                return ([], bookError);
+                return ([], brandOptions, bookError);
             bookableIds = bookable.Select(v => v.VehicleId).ToHashSet();
         }
         else
@@ -97,7 +107,7 @@ public static class VehicleSearchSupport
                 .ToHashSet();
         }
 
-        var catalog = CreateBookingUi.FromVehicles(active, types);
+        var catalog = CreateBookingUi.FromVehicles(active.ToList(), types);
         var unavailable = catalog
             .Where(v => v.VehicleId is int id and > 0 && !bookableIds.Contains(id))
             .Select(v => (VehicleId: v.VehicleId!.Value, Vehicle: v))
@@ -154,7 +164,7 @@ public static class VehicleSearchSupport
                 availableFrom));
         }
 
-        return (cards, null);
+        return (cards, brandOptions, null);
     }
 
     /// <summary>Same rule as Backend ScheduleConflictService.OverlapsWithBuffer.</summary>

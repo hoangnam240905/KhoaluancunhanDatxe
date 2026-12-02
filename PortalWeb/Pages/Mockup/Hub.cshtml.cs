@@ -220,12 +220,14 @@ public class HubModel(CarRentalApiClient api, AuthSession auth) : RolePageModel
         try
         {
             var list = await api.GetBookingsAsync();
-            var rows = list
+            var rows = await Task.WhenAll(list
                 .OrderByDescending(b => b.CreatedAt)
-                .Select(b => HubBookingUi.ToHubRow(b))
-                .Cast<object>()
-                .ToList();
-            return (rows, null);
+                .Select(async b =>
+                {
+                    var contract = await api.GetContractAsync(b.BookingId);
+                    return (object)HubBookingUi.ToHubRow(b, contract?.Status);
+                }));
+            return (rows.ToList(), null);
         }
         catch (Exception ex)
         {

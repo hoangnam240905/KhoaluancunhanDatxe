@@ -40,19 +40,25 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _checkAuth() async {
-    final auth = await _api.authService.getAuth();
-    if (!mounted) return;
-
-    final valid = auth != null && auth.expiresAt.isAfter(DateTime.now());
-    if (valid && auth.role == 'Customer') {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => RoleRouter.homeFor(_api, auth)),
+    try {
+      final auth = await _api.authService.getAuth().timeout(
+        const Duration(seconds: 5),
       );
-      return;
-    }
+      if (!mounted) return;
 
-    if (valid) {
-      await _api.authService.logout();
+      final valid = auth != null && auth.expiresAt.isAfter(DateTime.now());
+      if (valid && auth.role == 'Customer') {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => RoleRouter.homeFor(_api, auth)),
+        );
+        return;
+      }
+
+      if (valid) {
+        await _api.authService.logout().timeout(const Duration(seconds: 5));
+      }
+    } catch (error) {
+      debugPrint('CustomerApp could not restore session: ${error.runtimeType}');
     }
 
     if (!mounted) return;

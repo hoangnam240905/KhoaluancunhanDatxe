@@ -89,8 +89,6 @@ public static class InspectionsUi
             rentFrom = booking is null ? "—" : FmtDate(booking.StartDate),
             rentTo = booking is null ? "—" : FmtDate(booking.EndDate),
             exterior,
-            interior = "—", // not in API
-            tires = "—", // not in API
             technical,
             notes = string.IsNullOrWhiteSpace(i.Notes) ? "—" : i.Notes,
             issue = BuildIssue(conditionKey, exterior, technical, i.Notes),

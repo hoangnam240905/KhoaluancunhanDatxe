@@ -82,12 +82,6 @@ body.aui-body {
   padding: .55rem .7rem; border-radius: 10px; cursor: pointer; text-decoration: none;
 }
 .aui-logout:hover { background: rgba(255,255,255,.06); color: #fff; }
-.aui-old-link {
-  display: block; margin-top: .35rem; padding: .4rem .7rem .85rem;
-  color: #64748B; font-size: .75rem; text-decoration: none;
-}
-.aui-old-link:hover { color: #94A3B8; }
-
 .aui-daterange { position: relative; display: inline-block; min-width: 220px; }
 .aui-daterange-trigger,
 .aui-daterange > [data-daterange-toggle] {

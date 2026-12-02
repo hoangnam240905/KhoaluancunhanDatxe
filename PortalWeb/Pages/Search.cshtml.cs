@@ -16,6 +16,7 @@ public class SearchModel(CarRentalApiClient api, AuthSession auth) : PageModel
     [BindProperty(SupportsGet = true)] public DateTime? EndDate { get; set; }
     [BindProperty(SupportsGet = true)] public List<int> TypeId { get; set; } = [];
     [BindProperty(SupportsGet = true)] public List<int> Seats { get; set; } = [];
+    [BindProperty(SupportsGet = true)] public List<string> Brand { get; set; } = [];
     [BindProperty(SupportsGet = true)] public decimal? PriceMax { get; set; }
     /// <summary>"WithDriver" (default) or "SelfDrive"; carried to the booking form.</summary>
     [BindProperty(SupportsGet = true)] public string RentalMode { get; set; } = "WithDriver";
@@ -23,6 +24,7 @@ public class SearchModel(CarRentalApiClient api, AuthSession auth) : PageModel
     public bool IsSelfDrive => RentalMode == "SelfDrive";
 
     public IReadOnlyList<VehicleTypeResponse> VehicleTypes { get; private set; } = [];
+    public IReadOnlyList<string> Brands { get; private set; } = [];
     public IReadOnlyList<SearchVehicleCard> Results { get; private set; } = [];
     public string? ErrorMessage { get; private set; }
 
@@ -49,8 +51,9 @@ public class SearchModel(CarRentalApiClient api, AuthSession auth) : PageModel
             EndDate = VehicleSearchSupport.DefaultEnd(StartDate.Value);
 
         VehicleTypes = await api.GetVehicleTypesAsync();
-        var (results, error) = await VehicleSearchSupport.LoadSearchAsync(
-            api, VehicleTypes, TypeId, Seats, PriceMax, StartDate, EndDate);
+        var (results, brands, error) = await VehicleSearchSupport.LoadSearchAsync(
+            api, VehicleTypes, TypeId, Seats, PriceMax, StartDate, EndDate, Brand);
+        Brands = brands;
         ErrorMessage = error;
         Results = results;
         if (IsSelfDrive && IsCustomer)

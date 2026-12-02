@@ -27,7 +27,8 @@ public class VehicleChangeService(CarRentalDbContext db, VehicleInspectionServic
     public const string SameTypeFirst = "Còn xe cùng loại trống lịch, vui lòng chọn xe cùng loại trước.";
     public const string AgreementRequired = "Xe khác loại có chênh lệch giá: cần xác nhận khách đã đồng ý trước khi đổi.";
     public const string ReadingsRequired = "Đổi xe giữa chuyến: nhập số km và mức nhiên liệu của cả xe cũ và xe mới.";
-    public const string FuelInvalid = "Mức nhiên liệu phải từ 0 đến 100.";
+    public const string FuelInvalid = "Nhiên liệu xe cũ phải từ 0% đến dưới 95%.";
+    public const string ReplacementFuelNotFull = "Xe thay thế phải đầy nhiên liệu (100%) khi giao.";
     public const string OldKmTooLow = "Số km xe cũ không được nhỏ hơn số km lúc nhận xe.";
     public const string NewKmTooLow = "Số km xe mới không được nhỏ hơn số km hiện tại của xe.";
 
@@ -85,8 +86,10 @@ public class VehicleChangeService(CarRentalDbContext db, VehicleInspectionServic
         {
             if (request.OldOdometerKm is null || request.OldFuelLevel is null || request.NewOdometerKm is null || request.NewFuelLevel is null)
                 return (null, ReadingsRequired);
-            if (request.OldFuelLevel is < 0 or > 100 || request.NewFuelLevel is < 0 or > 100)
+            if (request.OldFuelLevel is < 0 or >= 95)
                 return (null, FuelInvalid);
+            if (request.NewFuelLevel != 100)
+                return (null, ReplacementFuelNotFull);
             if (options.SegmentStartKm is decimal start && request.OldOdometerKm < start)
                 return (null, OldKmTooLow);
             if (request.NewOdometerKm < chosen.CurrentKm)

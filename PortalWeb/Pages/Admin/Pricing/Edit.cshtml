@@ -1,6 +1,10 @@
 @page "/Admin/Legacy/Pricing/Edit/{id:int}"
 @model PortalWeb.Pages.Admin.Pricing.EditModel
-@{ ViewData["Title"] = "Sửa giá loại xe"; }
+@{
+    Layout = "_AdminUiLayout";
+    ViewData["Title"] = "Sửa giá loại xe";
+    ViewData["Nav"] = "pricing";
+}
 
 <h2 class="mb-3">Sửa giá — @Model.TypeName (#@Model.TypeId)</h2>
 
