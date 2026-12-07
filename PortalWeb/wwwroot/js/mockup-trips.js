@@ -796,7 +796,7 @@
                 <label class="mk-field"><span>Km xe cũ lúc đổi *</span><input name="oldOdo" inputmode="decimal" autocomplete="off" placeholder="${o.segmentStartKm != null ? "≥ " + o.segmentStartKm : ""}" /></label>
                 <label class="mk-field"><span>Nhiên liệu xe cũ (%) *</span><input name="oldFuel" inputmode="decimal" autocomplete="off" /></label>
                 <label class="mk-field"><span>Km xe mới lúc giao *</span><input name="newOdo" inputmode="decimal" autocomplete="off" /></label>
-                <label class="mk-field"><span>Nhiên liệu xe mới (%) *</span><input name="newFuel" inputmode="decimal" autocomplete="off" /></label>` : "";
+                <label class="mk-field"><span>Nhiên liệu xe mới (%) *</span><input name="newFuel" inputmode="decimal" autocomplete="off" placeholder="Phải đủ 100%" /></label>` : "";
         const agree = o.sameType.length ? "" : `
                 <label class="mk-field" style="grid-column:1/-1">
                     <span><input type="checkbox" name="agreed" /> Khách đã đồng ý chênh lệch giá (đã gọi điện xác nhận)</span></label>`;
@@ -1359,7 +1359,8 @@
                 for (const [k, n] of Object.entries(nums)) {
                     const v = String(data.get(n) || "").trim();
                     if (v === "" || !Number.isFinite(Number(v)) || Number(v) < 0) { box.textContent = "Đổi giữa chuyến: nhập số km và mức nhiên liệu của cả xe cũ và xe mới."; return; }
-                    if (k.endsWith("FuelLevel") && Number(v) > 100) { box.textContent = "Mức nhiên liệu phải từ 0 đến 100."; return; }
+                    if (k === "oldFuelLevel" && Number(v) >= 95) { box.textContent = "Nhiên liệu xe cũ phải từ 0% đến dưới 95%."; return; }
+                    if (k === "newFuelLevel" && Number(v) !== 100) { box.textContent = "Xe thay thế phải đầy nhiên liệu (100%) khi giao."; return; }
                     fields[k] = v;
                 }
             }

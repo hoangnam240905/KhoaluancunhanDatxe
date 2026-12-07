@@ -1,6 +1,10 @@
 @page "/Admin/Legacy/Pricing"
 @model PortalWeb.Pages.Admin.Pricing.IndexModel
-@{ ViewData["Title"] = "Giá loại xe"; }
+@{
+    Layout = "_AdminUiLayout";
+    ViewData["Title"] = "Giá loại xe";
+    ViewData["Nav"] = "pricing";
+}
 
 <div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div>

@@ -137,7 +137,20 @@ public static class BookingDetailUi
             NextStep(booking.Status),
             hasNamedDriver,
             hasNamedDriver ? driver!.DriverName : DriverUnassigned,
-            hasNamedDriver && !string.IsNullOrWhiteSpace(driver!.DriverPhone) ? driver.DriverPhone : null);
+            hasNamedDriver && !string.IsNullOrWhiteSpace(driver!.DriverPhone) ? driver.DriverPhone : null,
+            booking.SettlementStatus == "Settled" && booking.FinalAmount is decimal finalAmount
+                ? new BookingSettlementView(finalAmount, booking.FinalBaseAmount, booking.Fees ?? [])
+                : null);
+    }
+
+    public static PaymentResponse? FindSettlementPayment(int bookingId, IEnumerable<PaymentResponse> payments)
+    {
+        var prefix = $"SETTLE-{bookingId}-";
+        return payments
+            .Where(p => p.BookingId == bookingId && p.Status == "Paid"
+                && p.PaymentType is ("Balance" or "Refund")
+                && p.TransactionRef?.StartsWith(prefix, StringComparison.Ordinal) == true)
+            .MaxBy(p => p.PaymentId);
     }
 
     public static string NextStep(string? status) => status switch
@@ -176,6 +189,12 @@ public sealed record BookingDetailView(
     string NextStep,
     bool HasNamedDriver,
     string DriverTitle,
-    string? DriverMeta);
+    string? DriverMeta,
+    BookingSettlementView? Settlement = null);
+
+public sealed record BookingSettlementView(
+    decimal FinalAmount,
+    decimal? FinalBaseAmount,
+    IReadOnlyList<BookingFeeResponse> Fees);
 
 public sealed record TimelineStep(string Label, string State);

@@ -1,6 +1,10 @@
 @page "/Admin/Legacy/Pricing/Create"
 @model PortalWeb.Pages.Admin.Pricing.CreateModel
-@{ ViewData["Title"] = "Thêm loại xe"; }
+@{
+    Layout = "_AdminUiLayout";
+    ViewData["Title"] = "Thêm loại xe";
+    ViewData["Nav"] = "pricing";
+}
 <h2 class="mb-3">Thêm loại xe</h2>
 @if (!string.IsNullOrEmpty(Model.ErrorMessage)) { <div class="alert alert-danger">@Model.ErrorMessage</div> }
 <form method="post" class="row g-3 col-md-8">

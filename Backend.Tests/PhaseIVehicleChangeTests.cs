@@ -164,11 +164,17 @@ public class PhaseIVehicleChangeTests
             (await s.Changes.ApplyAsync(bookingId, DispatcherId, Request(target.VehicleId, VehicleChangeReasons.Breakdown))).Error);
         Assert.Equal(VehicleChangeService.OldKmTooLow, (await s.Changes.ApplyAsync(bookingId, DispatcherId,
             Request(target.VehicleId, VehicleChangeReasons.Breakdown) with
-            { OldOdometerKm = handoverKm - 1, OldFuelLevel = 40, NewOdometerKm = target.CurrentKm, NewFuelLevel = 90 })).Error);
+            { OldOdometerKm = handoverKm - 1, OldFuelLevel = 40, NewOdometerKm = target.CurrentKm, NewFuelLevel = 100 })).Error);
 
-        var (change, error) = await s.Changes.ApplyAsync(bookingId, DispatcherId,
-            Request(target.VehicleId, VehicleChangeReasons.Breakdown) with
-            { OldOdometerKm = handoverKm + 20, OldFuelLevel = 40, NewOdometerKm = target.CurrentKm, NewFuelLevel = 90 });
+        var request = Request(target.VehicleId, VehicleChangeReasons.Breakdown) with
+        { OldOdometerKm = handoverKm + 20, OldFuelLevel = 94.9m, NewOdometerKm = target.CurrentKm, NewFuelLevel = 100 };
+        Assert.Equal(VehicleChangeService.FuelInvalid,
+            (await s.Changes.ApplyAsync(bookingId, DispatcherId, request with { OldFuelLevel = 95 })).Error);
+        Assert.Equal(VehicleChangeService.ReplacementFuelNotFull,
+            (await s.Changes.ApplyAsync(bookingId, DispatcherId, request with { NewFuelLevel = 99.9m })).Error);
+        Assert.Empty(iso.Db.VehicleChanges);
+
+        var (change, error) = await s.Changes.ApplyAsync(bookingId, DispatcherId, request);
         Assert.True(change is not null, error);
         Assert.True(change!.DuringTrip);
         iso.Db.ChangeTracker.Clear();
@@ -182,13 +188,13 @@ public class PhaseIVehicleChangeTests
         Assert.NotNull(tooLowError);
 
         var (done, doneError) = await s.Drivers.CompleteTripAsync(DriverId, assignmentId,
-            TestDispatchReady.Inspection(target.CurrentKm + 30, fuel: 90));
+            TestDispatchReady.Inspection(target.CurrentKm + 30, fuel: 100));
         Assert.True(done, doneError);
         var handover = iso.Db.VehicleInspections.Single(i =>
             i.BookingId == bookingId && i.InspectionType == VehicleInspectionTypes.Handover);
         var (km, startFuel) = await VehicleChangeService.ResolveTripAsync(iso.Db, bookingId, handover, target.CurrentKm + 30);
         Assert.Equal(50m, km);
-        Assert.Equal(90m, startFuel);
+        Assert.Equal(100m, startFuel);
         Assert.Equal(BookingStatuses.Completed, iso.Db.Bookings.Find(bookingId)!.Status);
         Assert.DoesNotContain(iso.Db.BookingFees, f => f.BookingId == bookingId && f.FeeType == BookingFeeTypes.Fuel);
     }

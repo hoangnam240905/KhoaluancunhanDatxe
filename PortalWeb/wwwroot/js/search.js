@@ -37,7 +37,7 @@
         src.addEventListener("change", () => {
             const name = src.getAttribute("data-cs-filter");
             const named = document.querySelector(
-                `input[form="customer-search"][name="${name}"][value="${src.value}"]`);
+                `input[form="customer-search"][name="${name}"][value="${CSS.escape(src.value)}"]`);
             if (named) named.checked = src.checked;
         });
     });

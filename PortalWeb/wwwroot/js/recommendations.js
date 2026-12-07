@@ -246,6 +246,7 @@
           carId: row.carId ?? row.CarId ?? "",
           brand: row.brand ?? row.Brand ?? "",
           model: row.model ?? row.Model ?? "",
+          primaryImageUrl: row.primaryImageUrl ?? row.PrimaryImageUrl ?? null,
           segment: row.segment ?? row.Segment ?? "",
           finalScore: row.finalScore ?? row.FinalScore ?? 0,
           vehicleStatus: row.vehicleStatus ?? row.VehicleStatus ?? "",
