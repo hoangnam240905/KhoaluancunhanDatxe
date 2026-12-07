@@ -500,6 +500,7 @@
         }
         if (t.bookingStatus === "Assigned" || t.bookingStatus === "InProgress") {
             a.push(`<button type="button" class="mk-btn mk-btn-ghost" data-vehicle-change="${t.id}">🔁 Đổi xe</button>`);
+            a.push(`<button type="button" class="mk-btn mk-btn-ghost" data-simulate-late="${t.id}">⏱ Giả lập trả trễ</button>`);
         }
         if (t.returnCheck) a.push(returnReportLink(t, t.returnCheck.pending ? "mk-btn-primary" : "mk-btn-ghost"));
         if (t.settlement === "pending" || t.status === "completed") {
@@ -873,6 +874,14 @@
                         <select name="tech"><option value="">—</option><option>Tốt</option><option>Cần kiểm tra</option></select>
                     </label>
                     <label class="mk-field" style="grid-column:1/-1"><span>Ghi chú</span><input name="note" value="" /></label>
+                    <fieldset class="mk-field op-damage" style="grid-column:1/-1">
+                        <span>Hư hỏng phát hiện khi trả (nếu có)</span>
+                        <div class="op-damage-items">${Object.entries(DAMAGE_ITEMS).map(([k, v]) => `<label><input type="checkbox" name="damage" value="${k}" /> ${v}</label>`).join("")}</div>
+                        <small class="mk-note">Có hư hỏng → tự tạo sự cố; thủng lốp / hỏng thiết bị → xe chuyển sang bảo dưỡng.</small>
+                    </fieldset>
+                    <label class="mk-field"><span>Ước tính bồi thường (₫, nháp)</span><input name="damageEstimate" inputmode="numeric" placeholder="0" /></label>
+                    <label class="mk-field"><span>Mô tả hư hỏng</span><input name="damageNote" maxlength="300" placeholder="Ví dụ: trầy cản sau 20 cm" /></label>
+                    <label class="mk-field" style="grid-column:1/-1"><span>Đồ khách để quên trong xe</span><input name="leftItems" maxlength="300" placeholder="Ví dụ: ví da màu nâu" /></label>
                 </form>
                 <p class="mk-note" id="opReturnError" style="color:#b91c1c"></p>
                 <div class="mk-actions">
@@ -895,6 +904,9 @@
     }
 
     const INCIDENT_TYPES = { Accident: "Tai nạn / va chạm", VehicleIssue: "Xe hỏng / sự cố kỹ thuật", CustomerIssue: "Vấn đề với khách", Other: "Khác" };
+    // C8: written by the system (return report / customer report), shown but not offered in the manual form.
+    const INCIDENT_LABELS = { ...INCIDENT_TYPES, ReturnDamage: "Hư hỏng khi trả xe", LostItem: "Đồ thất lạc / để quên" };
+    const DAMAGE_ITEMS = { Scratch: "Trầy xước", Dent: "Móp / va quẹt", FlatTyre: "Thủng / hỏng lốp", BrokenEquipment: "Hỏng thiết bị", Other: "Khác" };
 
     /** nowVn() keeps Vietnam wall-clock time in the UTC fields. */
     function nowLocalInput() {
@@ -942,7 +954,7 @@
                 <div><dt>Xe</dt><dd>${t.vehicle}<br>${t.plate}</dd></div>
                 <div><dt>Người báo</dt><dd>${i.reporter}</dd></div>
                 <div><dt>Thời gian</dt><dd>${i.time}</dd></div>
-                <div><dt>Loại</dt><dd>${INCIDENT_TYPES[i.type] || esc(i.type)}</dd></div>
+                <div><dt>Loại</dt><dd>${INCIDENT_LABELS[i.type] || esc(i.type)}</dd></div>
                 <div><dt>Trạng thái</dt><dd>${i.status}</dd></div>
                 ${i.resolvedBy ? `<div><dt>Người xử lý</dt><dd>${esc(i.resolvedBy)}</dd></div>` : ""}
             </dl>
@@ -966,24 +978,86 @@
         state.modal = "incident";
     }
 
+    // ---- C6: late return — demo simulation + warning + up to 3 replacement cars for the next trip ----
+    const fmtDt = (v) => v ? new Date(v).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—";
+
+    function simulateLateForm(t) {
+        if (!t) return;
+        openModal(`
+            <h2>Giả lập trả trễ · Đơn #${t.id}</h2>
+            <p class="mk-note">Giả sử xe về trễ so với giờ trả trong đơn. Hệ thống kiểm tra chuyến sau của cùng xe / tài xế có bị chồng lịch (đệm kỹ thuật 2 giờ) và gợi ý tối đa 3 xe thay thế. Chỉ để xem, không lưu gì.</p>
+            <form id="opSimulateLateForm" data-id="${t.id}" class="op-form-grid">
+                <label class="mk-field"><span>Trễ bao lâu</span>
+                    <select name="hours"><option value="0.5">30 phút</option><option value="1" selected>1 giờ</option><option value="2">2 giờ</option><option value="3">3 giờ</option><option value="5">5 giờ</option><option value="26">26 giờ</option></select></label>
+            </form>
+            <div id="opSimulateLateResult"></div>
+            <div class="mk-actions">
+                <button type="submit" form="opSimulateLateForm" class="mk-btn mk-btn-primary">Chạy giả lập</button>
+                <button type="button" class="mk-btn mk-btn-ghost" data-close-modal>Đóng</button>
+            </div>`);
+        state.modal = "simulateLate";
+    }
+
+    function lateRiskHtml(r) {
+        const warn = r.affected && r.affected.length > 0;
+        const rows = (r.affected || []).map((a) => {
+            const cars = (a.replacementVehicles || []).map((v) => `<li>${esc(v.brand)} ${esc(v.model)} · ${esc(v.licensePlate)}${v.typeName ? " · " + esc(v.typeName) : ""}</li>`).join("");
+            const drivers = (a.replacementDrivers || []).map((d) => `<li>${esc(d.fullName)}${d.licenseClass ? " · bằng " + esc(d.licenseClass) : ""}</li>`).join("");
+            const gap = Number(a.gapHours);
+            const what = a.clashWith === "Driver" ? "cùng tài xế" : "cùng xe";
+            const list = a.clashWith === "Driver"
+                ? (drivers ? `<p class="mk-note">Gợi ý tài xế thay thế:</p><ol>${drivers}</ol>` : '<p class="mk-note">Không còn tài xế phù hợp trống — liên hệ khách để dời giờ.</p>')
+                : (cars ? `<p class="mk-note">Gợi ý xe thay thế (cùng loại, trống cả chuyến):</p><ol>${cars}</ol>` : '<p class="mk-note">Không còn xe cùng loại trống — liên hệ khách để dời giờ hoặc đổi loại xe.</p>');
+            return `<div class="op-late-hit">
+                <strong>Đơn #${a.bookingId}</strong> (${what}) · ${fmtDt(a.startDate)} → ${fmtDt(a.endDate)}${a.customerName ? " · " + esc(a.customerName) : ""}
+                <div class="mk-note">Xe về lúc ${fmtDt(r.expectedReturn)}, chuyến này bắt đầu sau ${gap.toLocaleString("vi-VN")} giờ (cần ≥ 2 giờ).</div>
+                ${list}
+                <button type="button" class="mk-btn mk-btn-ghost" data-open-trip="${a.bookingId}">Mở đơn #${a.bookingId} để đổi xe / tài xế</button>
+            </div>`;
+        }).join("");
+        return `
+            <p class="${warn ? "op-late-warn" : "mk-note"}">${warn ? "⚠️ " : "✓ "}${esc(r.message)}</p>
+            <p class="mk-note">Giờ trả trong đơn ${fmtDt(r.plannedEnd)} · ${r.simulated ? "giả lập về" : "hiện tại"} ${fmtDt(r.expectedReturn)}${r.vehicleLabel ? " · " + esc(r.vehicleLabel) : ""}${r.driverName ? " · TX " + esc(r.driverName) : ""}</p>
+            ${r.lateFeeText ? `<p class="mk-note">Phí trả trễ dự kiến: <strong>${money(r.estimatedLateFee || 0)}</strong> (${esc(r.lateFeeText)})</p>` : ""}
+            ${rows}`;
+    }
+
+    function lateRiskModal(r) {
+        openModal(`<h2>Trả trễ · Đơn #${r.bookingId}</h2>${lateRiskHtml(r)}<div class="mk-actions"><button type="button" class="mk-btn mk-btn-ghost" data-close-modal>Đóng</button></div>`);
+        state.modal = "lateRisk";
+    }
+
+    async function loadLateRisks() {
+        const banner = document.getElementById("opLateBanner");
+        if (!banner || !handlers.lateRisks) return;
+        const { ok, data } = await getJson(handlers.lateRisks);
+        const risks = ok && data && data.risks ? data.risks : [];
+        state.lateRisks = risks;
+        if (!risks.length) { banner.hidden = true; banner.innerHTML = ""; return; }
+        banner.hidden = false;
+        banner.innerHTML = "<strong>⚠️ Chuyến đang trả trễ</strong> " + risks.map((r) =>
+            `<button type="button" class="mk-btn ${r.affected.length ? "mk-btn-danger" : "mk-btn-ghost"}" data-late-risk="${r.bookingId}">Đơn #${r.bookingId} · trễ ${r.lateHours} giờ${r.affected.length ? " · chồng " + r.affected.length + " chuyến" : ""}</button>`).join(" ");
+    }
+
     function settlementForm(t) {
         const c = t.charges || { base: t.totalAmount || 0, deposit: t.depositAmount || 0, paid: 0, extraKm: 0, extraFuel: 0, damage: 0, other: 0 };
-        const total = Number(c.base || 0) + Number(c.extraFuel || 0) + Number(c.damage || 0) + Number(c.other || 0);
+        const total = Number(c.base || 0) + Number(c.late || 0) + Number(c.extraFuel || 0) + Number(c.damage || 0) + Number(c.other || 0);
         const paid = Number(c.paid || 0);
         const remain = total - paid;
+        const draft = Number(t.damageDraft) > 0 ? Number(t.damageDraft) : 0; // C8: pre-filled damage
         const settled = t.settlement === "settled";
         const remainText = (v) => v > 0 ? "Thu thêm " + money(v) : v < 0 ? "Hoàn lại " + money(-v) : "0 ₫";
         const form = settled ? `
             <p class="mk-note">✓ Đã quyết toán · ${esc(t.settledBy || "")}${t.settlementNote ? " · " + esc(t.settlementNote) : ""}</p>` : `
             <form id="opSettleForm" data-id="${t.id}" data-total="${total}" data-paid="${paid}" class="op-form-grid">
-                <label class="mk-field"><span>Nhiên liệu bổ sung (₫)</span><input name="extraFuel" inputmode="numeric" value="0" data-settle-input /></label>
-                <label class="mk-field"><span>Hư hỏng (₫)</span><input name="damage" inputmode="numeric" value="0" data-settle-input /></label>
+                <label class="mk-field"><span>Nhiên liệu bổ sung (₫) — ngoài phần đã tự tính</span><input name="extraFuel" inputmode="numeric" value="0" data-settle-input /></label>
+                <label class="mk-field"><span>Hư hỏng (₫)${Number(t.damageDraft) > 0 ? " — nháp từ biên bản trả xe" : ""}</span><input name="damage" inputmode="numeric" value="${Number(t.damageDraft) > 0 ? Number(t.damageDraft) : 0}" data-settle-input /></label>
                 <label class="mk-field"><span>Phí khác (₫)</span><input name="other" inputmode="numeric" value="0" data-settle-input /></label>
                 <label class="mk-field"><span>Phương thức thu / hoàn</span>
                     <select name="paymentMethod"><option value="Cash">Tiền mặt</option><option value="BankTransfer">Chuyển khoản</option><option value="MoMo">MoMo</option><option value="VNPay">VNPay</option></select></label>
                 <label class="mk-field" style="grid-column:1/-1"><span>Ghi chú</span><input name="note" maxlength="500" placeholder="Ví dụ: trầy cản sau, khách đồng ý bồi thường" /></label>
             </form>
-            <p class="mk-note">Sau khi chốt: tổng mới <strong data-settle-total>${money(total)}</strong> · <strong data-settle-remain>${remainText(remain)}</strong>. Hệ thống ghi khoản thu thêm / hoàn lại (mô phỏng), lưu tên bạn và báo cho khách.</p>
+            <p class="mk-note">Sau khi chốt: tổng mới <strong data-settle-total>${money(total + draft)}</strong> · <strong data-settle-remain>${remainText(remain + draft)}</strong>. Hệ thống ghi khoản thu thêm / hoàn lại (mô phỏng), lưu tên bạn và báo cho khách.</p>
             <p class="mk-note" id="opSettleError" style="color:#b91c1c"></p>`;
         openModal(`
             <h2>Quyết toán chuyến thuê</h2>
@@ -997,7 +1071,8 @@
             </ol>
             <table class="op-settle">
                 <tr><th>Giá thuê cơ bản</th><td>${money(c.base)}</td></tr>
-                <tr><th>Phí nhiên liệu</th><td>${money(c.extraFuel)}</td></tr>
+                <tr><th>Phí trả trễ${c.lateText ? `<br><small class="mk-note">${esc(c.lateText)}</small>` : ""}</th><td>${money(c.late || 0)}</td></tr>
+                <tr><th>Phí nhiên liệu${c.fuelText ? `<br><small class="mk-note">${esc(c.fuelText)}</small>` : ""}</th><td>${money(c.extraFuel)}</td></tr>
                 <tr><th>Hư hỏng</th><td>${money(c.damage)}</td></tr>
                 <tr><th>Khác</th><td>${money(c.other)}</td></tr>
                 <tr class="total"><th>Tổng cộng</th><td>${money(total)}</td></tr>
@@ -1094,6 +1169,18 @@
         const report = e.target.closest("[data-report]");
         if (report) { reportIncidentForm(trip(report.dataset.report)); return; }
 
+        const sl = e.target.closest("[data-simulate-late]");
+        if (sl) { simulateLateForm(trip(sl.dataset.simulateLate)); return; }
+        const lr = e.target.closest("[data-late-risk]");
+        if (lr) { const r = (state.lateRisks || []).find((x) => String(x.bookingId) === lr.dataset.lateRisk); if (r) lateRiskModal(r); return; }
+        const og = e.target.closest("[data-open-trip]");
+        if (og) {
+            const t2 = trip(og.dataset.openTrip);
+            closeModal();
+            // Not yet assigned (only confirmed + deposit hold) → it lives on "Đặt thuê & Xác nhận".
+            if (t2) { state.selectedId = t2.id; renderDrawer(t2); } else location.href = "/DieuPhoi/Hub?id=" + encodeURIComponent(og.dataset.openTrip);
+            return;
+        }
         const vc = e.target.closest("[data-vehicle-change]");
         if (vc) { vehicleChangeForm(trip(vc.dataset.vehicleChange)); return; }
         const pc = e.target.closest("[data-precheck]");
@@ -1216,6 +1303,15 @@
             render();
             const updated = trip(Number(form.dataset.id));
             if (updated && state.selectedId === updated.id) renderDrawer(updated);
+            return;
+        }
+        if (e.target.id === "opSimulateLateForm") {
+            e.preventDefault();
+            const form = e.target;
+            const out = document.getElementById("opSimulateLateResult");
+            const url = handlers.simulateLate + (handlers.simulateLate.includes("?") ? "&" : "?") + "id=" + form.dataset.id;
+            const { ok, data: res } = await postForm(url, { hours: new FormData(form).get("hours") });
+            if (out) out.innerHTML = ok && res && res.risk ? lateRiskHtml(res.risk) : `<p class="mk-note" style="color:#b91c1c">${esc((res && res.error) || "Không giả lập được.")}</p>`;
             return;
         }
         if (e.target.id === "opSettleForm") {
@@ -1354,12 +1450,26 @@
                 return;
             }
             const url = handlers.complete + (handlers.complete.includes("?") ? "&" : "?") + "id=" + t.id;
+            const estimateRaw = String(data.get("damageEstimate") || "").replace(/[.,\s]/g, "");
+            if (estimateRaw !== "" && !/^\d+$/.test(estimateRaw)) {
+                if (box) box.textContent = "Ước tính bồi thường phải là số tiền không âm.";
+                return;
+            }
+            const damage = data.getAll("damage");
+            if (estimateRaw !== "" && Number(estimateRaw) > 0 && damage.length === 0) {
+                if (box) box.textContent = "Chọn mục hư hỏng trước khi nhập ước tính bồi thường.";
+                return;
+            }
             const { ok, data: res } = await postForm(url, {
                 odometerKm: data.get("odo"),
                 fuelLevel: data.get("fuel"),
                 exteriorCondition: data.get("exterior"),
                 technicalCondition: data.get("tech"),
-                notes: data.get("note")
+                notes: data.get("note"),
+                damageItems: damage.join(","),
+                damageEstimate: estimateRaw,
+                damageNote: data.get("damageNote"),
+                leftItems: data.get("leftItems")
             });
             if (!ok) {
                 const box = document.getElementById("opReturnError");
@@ -1376,6 +1486,8 @@
     });
 
     render();
+    loadLateRisks();
+    setInterval(loadLateRisks, 5 * 60 * 1000);
     // Keep "còn / quá X phút" moving without touching an open drawer or modal.
     setInterval(renderBoardViews, 60 * 1000);
 

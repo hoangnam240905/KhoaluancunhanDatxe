@@ -20,7 +20,8 @@ public class DispatchController(
     DriverVerificationService driverVerification,
     CustomerLicenseService customerLicences,
     VehicleChangeService vehicleChanges,
-    SettlementService settlements) : ControllerBase
+    SettlementService settlements,
+    LateReturnRiskService lateReturns) : ControllerBase
 {
     // ---- Self-drive customer licences (plan1.md Phần E) ----
 
@@ -224,6 +225,20 @@ public class DispatchController(
         var (data, error) = await vehicleChanges.ApplyAsync(id, CurrentUserId(), request);
         return data is null ? BadRequest(new { message = error }) : Ok(data);
     }
+
+    /// <summary>C6 demo: "Giả lập trả trễ" — what if this trip came back N hours late? Nothing is saved.</summary>
+    [HttpPost("bookings/{id:int}/simulate-late-return")]
+    public async Task<ActionResult<LateReturnRiskResponse>> SimulateLateReturn(int id, SimulateLateReturnRequest? request)
+    {
+        var (data, error, notFound) = await lateReturns.SimulateAsync(id, request?.Hours ?? 1);
+        if (notFound) return NotFound(new { message = error });
+        return data is null ? BadRequest(new { message = error }) : Ok(data);
+    }
+
+    /// <summary>C6: running trips already past their planned end and the next trips they block.</summary>
+    [HttpGet("late-return-risks")]
+    public async Task<ActionResult<List<LateReturnRiskResponse>>> LateReturnRisks()
+        => Ok(await lateReturns.ListOverdueAsync());
 
     private int CurrentUserId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 

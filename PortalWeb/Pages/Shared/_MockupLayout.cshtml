@@ -115,7 +115,7 @@
         @* Realtime for dispatcher pages: events become DOM events ("carrental:realtime"), never a page reload. *@
         <script>
             window.carRentalRealtime = {
-                hubUrl: @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Config["ApiBaseUrl"] ?? "http://localhost:5199").TrimEnd('/') + "/hubs/realtime")),
+                hubUrl: @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Config["PublicApiBaseUrl"] ?? Config["ApiBaseUrl"] ?? "http://localhost:5199").TrimEnd('/') + "/hubs/realtime")),
                 accessToken: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Auth.Token))
             };
         </script>

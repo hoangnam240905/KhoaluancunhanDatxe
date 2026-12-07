@@ -274,6 +274,7 @@ public class CarRentalDbContext(DbContextOptions<CarRentalDbContext> options) : 
         {
             e.ToTable("IncidentReports");
             e.HasKey(x => x.IncidentId);
+            e.Property(x => x.EstimatedCost).HasPrecision(18, 2);
             e.Property(x => x.IncidentType).HasMaxLength(30);
             e.Property(x => x.Description).HasMaxLength(500);
             e.Property(x => x.Status).HasMaxLength(20);
@@ -1161,6 +1162,26 @@ public class CarRentalDbContext(DbContextOptions<CarRentalDbContext> options) : 
     /// it. SQLite cannot drop NOT NULL in place, so an old table is rebuilt once with the same rows (nothing deleted).
     /// Runs after EnsureSqliteActorColumns (the Resolved* columns must exist).
     /// </summary>
+    /// <summary>C8 (2026-12-06): draft compensation estimate on incidents created from the return report.</summary>
+    public void EnsureSqliteIncidentEstimatedCostColumn()
+    {
+        if (Database.ProviderName is null ||
+            !Database.ProviderName.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        Database.OpenConnection();
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = Database.GetDbConnection().CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA table_info('IncidentReports')";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                columns.Add(reader.GetString(1));
+        }
+        if (columns.Count > 0 && !columns.Contains("EstimatedCost"))
+            Database.ExecuteSqlRaw("ALTER TABLE IncidentReports ADD COLUMN EstimatedCost TEXT NULL");
+    }
+
     public void EnsureSqliteIncidentReportsOptionalDriver()
     {
         if (Database.ProviderName is null ||
@@ -1227,12 +1248,14 @@ public class CarRentalDbContext(DbContextOptions<CarRentalDbContext> options) : 
                 tx.Commit();
             }
             Database.ExecuteSqlRaw("PRAGMA foreign_keys = ON");
+            EnsureSqliteIncidentEstimatedCostColumn(); // the rebuilt table only has the older columns
             return;
         }
 
         foreach (var (name, type) in new[] { ("ReportedByUserId", "INTEGER"), ("ReportedByName", "TEXT"), ("ReportedByRole", "TEXT") })
             if (!columns.ContainsKey(name))
                 Database.ExecuteSqlRaw($"ALTER TABLE IncidentReports ADD COLUMN {name} {type} NULL");
+        EnsureSqliteIncidentEstimatedCostColumn();
     }
 
     /// <summary>

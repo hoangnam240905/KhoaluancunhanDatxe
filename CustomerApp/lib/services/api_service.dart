@@ -496,6 +496,20 @@ class ApiService {
         .toList();
   }
 
+  /// Council review C4: VIEW / CLICK_BOOK signals for the recommendation history.
+  /// Best effort — never throws, Backend dedupes repeats within 30 minutes.
+  Future<void> logVehicleInteraction(int vehicleId, String type) async {
+    try {
+      await http
+          .post(
+            Uri.parse('${ApiConfig.baseUrl}/api/customer-vehicle-interactions'),
+            headers: await _headers(auth: true),
+            body: jsonEncode({'vehicleId': vehicleId, 'interactionType': type}),
+          )
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
   Future<void> setFavorite(int vehicleId, bool favorite) async {
     final uri = Uri.parse('${ApiConfig.baseUrl}/api/favorites/$vehicleId');
     final response = favorite
@@ -658,6 +672,23 @@ class ApiService {
       throw Exception(_errorMessage(response));
     }
     return Booking.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// C8: lost item in the car, accepted by the Backend up to 7 days after the return (owner only).
+  Future<void> reportLostItem({
+    required int bookingId,
+    required String description,
+  }) async {
+    final response = await http
+        .post(
+          Uri.parse('${ApiConfig.baseUrl}/api/bookings/$bookingId/lost-items'),
+          headers: await _headers(auth: true),
+          body: jsonEncode({'description': description}),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throw Exception(_errorMessage(response));
+    }
   }
 
   Future<Booking> cancelBooking({

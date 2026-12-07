@@ -164,6 +164,23 @@ public class BookingsController(
             : CreatedAtAction(nameof(GetById), new { id = booking.BookingId }, booking);
     }
 
+    /// <summary>C8: customer reports an item lost in the car, up to 7 days after the trip → incident for the dispatcher.</summary>
+    [Authorize(Roles = RoleNames.Customer)]
+    [HttpPost("{id:int}/lost-items")]
+    public async Task<IActionResult> ReportLostItem(int id, LostItemReportRequest request,
+        [FromServices] ReturnReportService returnReports)
+    {
+        var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var (incidentId, error, status) = await returnReports.ReportLostItemAsync(userId, id, request.Description);
+        return status switch
+        {
+            StatusCodes.Status201Created => StatusCode(StatusCodes.Status201Created, new { incidentId }),
+            StatusCodes.Status404NotFound => NotFound(new { message = error }),
+            StatusCodes.Status403Forbidden => StatusCode(StatusCodes.Status403Forbidden, new { message = error }),
+            _ => BadRequest(new { message = error })
+        };
+    }
+
     [Authorize(Roles = RoleNames.Customer)]
     [HttpPost("{id:int}/cancel")]
     public async Task<ActionResult<BookingResponse>> Cancel(int id, CancelBookingRequest request)

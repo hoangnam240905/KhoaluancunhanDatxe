@@ -293,6 +293,11 @@ public class VehicleConditionRequest
     public string? Notes { get; set; }
     /// <summary>Self-drive handover: the dispatcher ticked "Đã kiểm tra bằng lái" (plan1.md Phần E).</summary>
     public bool? OriginalLicenseChecked { get; set; }
+    /// <summary>C8 return report: Scratch / Dent / FlatTyre / BrokenEquipment / Other, draft estimate, note, belongings left.</summary>
+    public List<string>? DamageItems { get; set; }
+    public decimal? DamageEstimate { get; set; }
+    public string? DamageNote { get; set; }
+    public string? LeftItems { get; set; }
 
     [JsonIgnore]
     public bool HasValues =>
@@ -311,7 +316,11 @@ public class VehicleConditionRequest
         ExteriorCondition = string.IsNullOrWhiteSpace(ExteriorCondition) ? null : ExteriorCondition.Trim(),
         TechnicalCondition = string.IsNullOrWhiteSpace(TechnicalCondition) ? null : TechnicalCondition.Trim(),
         Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
-        OriginalLicenseChecked = OriginalLicenseChecked
+        OriginalLicenseChecked = OriginalLicenseChecked,
+        DamageItems = DamageItems is { Count: > 0 } ? DamageItems : null,
+        DamageEstimate = DamageEstimate,
+        DamageNote = string.IsNullOrWhiteSpace(DamageNote) ? null : DamageNote.Trim(),
+        LeftItems = string.IsNullOrWhiteSpace(LeftItems) ? null : LeftItems.Trim()
     };
 }
 public record VehicleAlternativeResponse(int VehicleId, string LicensePlate, string Brand, string Model, string Status);
@@ -356,7 +365,8 @@ public record IncidentResponse(
     DateTime? ResolvedAt = null,
     string? ResolutionNote = null,
     string? ReportedByName = null,
-    string? ReportedByRole = null)
+    string? ReportedByRole = null,
+    decimal? EstimatedCost = null)
 {
     /// <summary>Who reported it: the recorded reporter, else (older rows) the trip's driver.</summary>
     public string Reporter => !string.IsNullOrWhiteSpace(ReportedByName)
@@ -381,7 +391,9 @@ public record UpdateAdminCustomerRequest(string FullName, string Email, string P
 public record RecommendationResponse(
     string PredictedSegment,
     IReadOnlyList<RecommendationItemResponse> Recommendations,
-    int? PartySize = null);
+    int? PartySize = null,
+    bool AvailabilityFiltered = false,
+    int BusyFilteredCount = 0);
 
 public record RecommendationItemResponse(
     int VehicleId,
@@ -398,7 +410,11 @@ public record RecommendationItemResponse(
     bool? SeatsOk = null,
     bool? MaintenanceDue = null,
     bool FromBusinessRule = false,
-    string? PrimaryImageUrl = null);
+    string? PrimaryImageUrl = null,
+    double? TextSimilarity = null,
+    double? StructuredSimilarity = null,
+    double? MlSegmentProbability = null,
+    double? V7Score = null);
 
 /// <summary>Step 4.5: customer–vehicle interaction history (JWT CustomerId only).</summary>
 public record CustomerVehicleInteractionResponse(
@@ -426,3 +442,14 @@ public record CsvCreatedAccount(int Row, string Email, string TemporaryPassword)
 public record CsvImportResult(int Imported, List<CsvRowError> Errors, List<CsvCreatedAccount> Accounts);
 
 public record VehicleImageResponse(int VehicleImageId, int VehicleId, string ImageUrl, string? ImageType, bool IsPrimary, int DisplayOrder, DateTime CreatedAt);
+
+/// <summary>C6: late return (real or simulated) and the next trips it pushes inside the 2-hour buffer.</summary>
+public record LateReturnRiskResponse(
+    int BookingId, string RentalMode, int? VehicleId, string? VehicleLabel, int? DriverId, string? DriverName,
+    DateTime PlannedEnd, DateTime ExpectedReturn, int LateHours, bool Simulated, decimal? EstimatedLateFee,
+    string? LateFeeText, IReadOnlyList<LateReturnAffectedTrip> Affected, string Message);
+public record LateReturnAffectedTrip(
+    int BookingId, string ClashWith, DateTime StartDate, DateTime EndDate, string? CustomerName, double GapHours,
+    IReadOnlyList<LateReturnReplacementVehicle> ReplacementVehicles, IReadOnlyList<LateReturnReplacementDriver> ReplacementDrivers);
+public record LateReturnReplacementVehicle(int VehicleId, string Brand, string Model, string LicensePlate, string? TypeName);
+public record LateReturnReplacementDriver(int DriverId, string FullName, string? LicenseClass);

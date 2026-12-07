@@ -1,0 +1,18 @@
+[Unit]
+Description=DriveX PortalWeb (Razor Pages, port 5180)
+After=network.target drivex-backend.service
+
+[Service]
+WorkingDirectory=/opt/drivex/portal
+ExecStart=/usr/bin/dotnet /opt/drivex/portal/PortalWeb.dll
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=Urls=http://127.0.0.1:5180
+# Server-side calls stay on the machine; the browser reaches the Backend through Caddy on the same domain.
+Environment=ApiBaseUrl=http://127.0.0.1:5199
+EnvironmentFile=/etc/drivex/portal.env
+User=drivex
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

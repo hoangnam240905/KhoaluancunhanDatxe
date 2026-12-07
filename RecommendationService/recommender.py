@@ -128,8 +128,12 @@ class CarRecommendationEngine:
             ]
         )
 
+        # Depth / leaf limits against memorising the training users (council review 2026-12-05,
+        # option B): train accuracy 100% -> 64.88%, test ~48% kept, V7 weights unchanged.
         rf_model = RandomForestClassifier(
             n_estimators=200,
+            max_depth=8,
+            min_samples_leaf=5,
             random_state=42,
             class_weight="balanced",
         )

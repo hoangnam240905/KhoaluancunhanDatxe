@@ -1,0 +1,21 @@
+# DriveX — Caddy reverse proxy (council review Q5, plan-q2-q5-2026-12-06 B.2 #6).
+# Replace TEN-MIEN.example with the real domain; Caddy obtains the Let's Encrypt certificate itself.
+# Only 80/443 are public; the 4 services listen on 127.0.0.1.
+TEN-MIEN.example {
+	encode gzip
+
+	# Backend API + SignalR realtime (the Flutter apps use https://TEN-MIEN.example/api/..., /hubs/realtime)
+	@backend path /api/* /hubs/*
+	handle @backend {
+		reverse_proxy 127.0.0.1:5199
+	}
+
+	# Everything else: PortalWeb (customer site, /Admin, /DieuPhoi, vehicle photos /images/...)
+	handle {
+		reverse_proxy 127.0.0.1:5180
+	}
+
+	request_body {
+		max_size 20MB
+	}
+}

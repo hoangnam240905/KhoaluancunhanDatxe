@@ -280,7 +280,10 @@ public class DriverService(
             return (false, BookingStateTransitionRules.InvalidTransition);
 
         var handover = await inspections.GetHandoverAsync(assignment.BookingId);
-        var returnAt = DateTime.UtcNow;
+        // Booking.StartDate/EndDate are Vietnam wall-clock (as entered on web/app); compare in the same clock.
+        if (ReturnReportService.Validate(request) is string reportError)
+            return (false, reportError);
+        var returnAt = Backend.Validation.VietnamTime.Now;
         var scheduleBlock = await schedule.GetLateReturnScheduleBlockAsync(
             assignment.Booking, returnAt, assignment.VehicleId, assignment.DriverId);
         if (scheduleBlock is not null)
@@ -311,6 +314,10 @@ public class DriverService(
         assignment.Driver.TotalTrips += 1;
         // Another Assigned/InProgress booking may still hold this car; only release when idle.
         await VehicleOccupancy.ReleaseIfIdleAsync(db, assignment.VehicleId, assignment.BookingId);
+        // C8: damage / belongings found by the driver at return.
+        var returnedVehicle = await db.Vehicles.FindAsync(assignment.VehicleId);
+        if (returnedVehicle is not null)
+            await new ReturnReportService(db).ApplyAsync(assignment.Booking, returnedVehicle, request, driverId);
 
         if (assignment.Driver.Status != DriverStatuses.Offline)
         {

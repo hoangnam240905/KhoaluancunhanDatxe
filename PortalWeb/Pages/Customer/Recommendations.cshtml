@@ -94,6 +94,21 @@
                 <a class="cr-link" asp-page="/Search">Xem toàn bộ xe</a>
             </div>
 
+            <form class="cr-dates" data-cr-dates>
+                <label>
+                    <span>Nhận xe</span>
+                    <input type="datetime-local" class="form-control form-control-sm" name="start" data-cr-start
+                           value="@Model.Start.ToString("yyyy-MM-ddTHH:mm")" />
+                </label>
+                <label>
+                    <span>Trả xe</span>
+                    <input type="datetime-local" class="form-control form-control-sm" name="end" data-cr-end
+                           value="@Model.End.ToString("yyyy-MM-ddTHH:mm")" />
+                </label>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-calendar-check"></i> Chỉ xe trống</button>
+                <p class="cr-dates-hint" data-cr-dates-hint>Chỉ hiện xe còn trống trong khoảng thời gian này.</p>
+            </form>
+
             <div data-cr-loading class="cr-state cr-loading" role="status" aria-live="polite">
                 <div class="cr-spinner" aria-hidden="true"></div>
                 <p>Đang tải gợi ý xe…</p>

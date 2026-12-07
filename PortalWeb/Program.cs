@@ -23,6 +23,12 @@ builder.Services.AddHttpClient<CarRentalApiClient>(client =>
 builder.Services.AddScoped<AuthSession>();
 
 var app = builder.Build();
+// Behind a reverse proxy on the same host (Caddy/nginx, deploy/): trust X-Forwarded-For/Proto from loopback only.
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+});
 
 if (!app.Environment.IsDevelopment())
 {

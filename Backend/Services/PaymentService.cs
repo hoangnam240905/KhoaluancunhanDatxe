@@ -197,6 +197,8 @@ public class PaymentService(CarRentalDbContext db, ScheduleConflictService sched
             return maintenanceBlock;
         if (vehicle.Status != VehicleStatuses.Available)
             return "Xe không khả dụng.";
+        if (ScheduleConflictService.InspectionExpiresBefore(vehicle, booking.EndDate))
+            return ScheduleConflictService.InspectionExpiredMessage;
         if (vehicle.TypeId != booking.VehicleTypeId)
             return "Xe không thuộc loại xe được đặt.";
         if (await schedule.HasVehicleConflictAsync(

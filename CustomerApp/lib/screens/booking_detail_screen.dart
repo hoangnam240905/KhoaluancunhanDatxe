@@ -576,8 +576,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               AppCard(child: _invoiceSection()),
             ],
 
-            // Phụ phí phát sinh (nếu có)
-            if (b.fees.isNotEmpty) ...[
+            // Phụ phí phát sinh + tổng sau khi trả xe (C8, giống trang web)
+            if (b.fees.isNotEmpty || b.finalAmount != null) ...[
               const SizedBox(height: 16),
               AppCard(child: _feesSection(b)),
             ],
@@ -592,6 +592,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             if (b.hasPriceSnapshot) ...[
               const SizedBox(height: 16),
               AppCard(child: _snapshotSection(b)),
+            ],
+
+            // C8: báo thất lạc đồ (chỉ khi chuyến đã hoàn thành; Backend nhận trong 7 ngày)
+            if (b.status == 'Completed') ...[
+              const SizedBox(height: 16),
+              _lostItemSection(),
             ],
 
             // Đánh giá khi chuyến đi hoàn thành
@@ -918,9 +924,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Phí phát sinh',
-          style: TextStyle(fontWeight: FontWeight.w800),
+        Text(
+          b.finalAmount != null ? 'Chi phí sau khi trả xe' : 'Phí phát sinh',
+          style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
         if (b.fees.isEmpty)
@@ -940,7 +946,66 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             style: TextStyle(color: AppColors.muted, fontSize: 12),
           ),
         ],
+        // Same lines and formula as the web page (C8): total = finalAmount, minus what was paid.
+        if (b.owedAfterReturn case final owed?) ...[
+          const Divider(height: 20),
+          _row('Tổng sau khi trả xe', Formatters.vnd(b.finalAmount!)),
+          _row('Đã thanh toán', Formatters.vnd(b.paidAmount)),
+          _row(
+            owed > 0
+                ? 'Còn phải trả'
+                : owed < 0
+                ? 'Được hoàn lại'
+                : 'Đã tất toán',
+            owed == 0 ? '✓' : Formatters.vnd(owed.abs()),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _lostItemSection() {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Báo thất lạc đồ trên xe',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Để quên đồ trên xe? Báo cho điều phối trong 7 ngày sau khi trả xe.',
+            style: TextStyle(color: AppColors.muted, fontSize: 13),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('lost-item-open'),
+            onPressed: _openLostItemDialog,
+            icon: const Icon(Icons.search),
+            label: const Text('Báo thất lạc đồ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openLostItemDialog() async {
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (_) => _LostItemDialog(
+        onSubmit: (text) => widget.api.reportLostItem(
+          bookingId: _booking.bookingId,
+          description: text,
+        ),
+      ),
+    );
+    if (!mounted || sent != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        backgroundColor: AppColors.success,
+        content: Text('Đã gửi báo thất lạc đồ. Điều phối sẽ liên hệ bạn sớm.'),
+      ),
     );
   }
 
@@ -1944,6 +2009,86 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// C8: description of the lost item (required); shows the API error (e.g. more than 7 days) inside the dialog.
+class _LostItemDialog extends StatefulWidget {
+  const _LostItemDialog({required this.onSubmit});
+
+  final Future<void> Function(String description) onSubmit;
+
+  @override
+  State<_LostItemDialog> createState() => _LostItemDialogState();
+}
+
+class _LostItemDialogState extends State<_LostItemDialog> {
+  final _text = TextEditingController();
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final text = _text.text.trim();
+    if (text.isEmpty) {
+      setState(() => _error = 'Vui lòng mô tả món đồ bị thất lạc.');
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await widget.onSubmit(text);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Báo thất lạc đồ trên xe'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: const Key('lost-item-text'),
+            controller: _text,
+            enabled: !_sending,
+            maxLength: 300,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              hintText: 'Món đồ, màu sắc, để ở đâu trên xe',
+            ),
+          ),
+          if (_error != null)
+            Text(_error!, style: const TextStyle(color: AppColors.danger)),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _sending ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          key: const Key('lost-item-send'),
+          onPressed: _sending ? null : _send,
+          child: Text(_sending ? 'Đang gửi...' : 'Gửi báo thất lạc'),
+        ),
+      ],
     );
   }
 }

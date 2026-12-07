@@ -29,6 +29,16 @@ public class ScheduleConflictService(CarRentalDbContext db)
     /// Confirmed is dispatcher approval only and does not occupy.
     /// Pending/Confirmed occupy only with an active deposit (see OccupyingBookings).
     /// </summary>
+    public const string InspectionExpiredMessage =
+        "Xe hết hạn đăng kiểm trước ngày trả xe, không thể nhận lịch thuê này.";
+
+    /// <summary>
+    /// Council review Q4(a): a car whose inspection (đăng kiểm) expires before the return day cannot take
+    /// the trip. Valid through the expiry day itself; no date recorded = not checked (older seed data).
+    /// </summary>
+    public static bool InspectionExpiresBefore(Vehicle vehicle, DateTime end)
+        => vehicle.InspectionExpiryDate is DateOnly expiry && expiry < DateOnly.FromDateTime(end);
+
     public static bool OccupiesSchedule(string? status)
         => status is BookingStatuses.Assigned
             or BookingStatuses.InProgress;
@@ -122,6 +132,8 @@ public class ScheduleConflictService(CarRentalDbContext db)
             lastByVehicle.TryGetValue(vehicle.VehicleId, out var last);
             if (MaintenanceAlertService.IsBlockedForNewSchedule(vehicle, last, utcNow))
                 continue;
+            if (InspectionExpiresBefore(vehicle, end))
+                continue;
             if (!await HasVehicleConflictAsync(vehicle.VehicleId, start, end))
                 available.Add(vehicle);
         }
@@ -178,6 +190,8 @@ public class ScheduleConflictService(CarRentalDbContext db)
                 continue;
             lastByVehicle.TryGetValue(vehicle.VehicleId, out var last);
             if (MaintenanceAlertService.IsBlockedForNewSchedule(vehicle, last, utcNow))
+                continue;
+            if (InspectionExpiresBefore(vehicle, end))
                 continue;
             if (!await HasVehicleConflictAsync(vehicle.VehicleId, start, end, excludeBookingId))
                 available.Add(vehicle);
@@ -296,6 +310,27 @@ public class ScheduleConflictService(CarRentalDbContext db)
             .Include(b => b.TripAssignment)
                 .ThenInclude(t => t!.Driver)
                 .ThenInclude(d => d.User)
+            .ToListAsync();
+
+    /// <summary>C6: trips holding this vehicle that start in [from, until) — the ones a late return can push.</summary>
+    public Task<List<Booking>> ListVehicleTripsStartingBeforeAsync(
+        int vehicleId, int excludeBookingId, DateTime from, DateTime until)
+        => OccupyingQuery(excludeBookingId)
+            .Include(b => b.Customer).ThenInclude(c => c.User)
+            .Where(b => (b.AssignedVehicleId == vehicleId
+                         || (b.TripAssignment != null && b.TripAssignment.VehicleId == vehicleId))
+                        && b.StartDate >= from && b.StartDate < until)
+            .OrderBy(b => b.StartDate)
+            .ToListAsync();
+
+    /// <summary>C6: trips of this driver that start in [from, until).</summary>
+    public Task<List<Booking>> ListDriverTripsStartingBeforeAsync(
+        int driverId, int excludeBookingId, DateTime from, DateTime until)
+        => OccupyingQuery(excludeBookingId)
+            .Include(b => b.Customer).ThenInclude(c => c.User)
+            .Where(b => b.TripAssignment != null && b.TripAssignment.DriverId == driverId
+                        && b.StartDate >= from && b.StartDate < until)
+            .OrderBy(b => b.StartDate)
             .ToListAsync();
 
     private IQueryable<Booking> OccupyingQuery(int? excludeBookingId)

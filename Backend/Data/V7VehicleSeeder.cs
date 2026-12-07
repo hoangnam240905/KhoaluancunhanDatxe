@@ -60,9 +60,10 @@ public static class V7VehicleSeeder
             ?? throw new InvalidOperationException("Invalid V7 catalog JSON.");
 
         var vehicles = catalogDoc.Vehicles ?? [];
-        if (vehicles.Count is < 30 or > 50)
+        // The fleet holds the whole CarFit-AI catalog (250 cars, council review 2026-12-05).
+        if (vehicles.Count is < 200 or > 300)
             logger?.LogWarning(
-                "V7 catalog size {Count} is outside preferred 30–50 range.", vehicles.Count);
+                "V7 catalog size {Count} is outside preferred 200–300 range.", vehicles.Count);
 
         var existingPlates = db.Vehicles.AsNoTracking()
             .Select(v => v.LicensePlate)

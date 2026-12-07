@@ -195,7 +195,8 @@ public class IncidentService(CarRentalDbContext db, IRealtimePublisher? realtime
         i.ResolvedAt,
         i.ResolutionNote,
         i.ReportedByName,
-        i.ReportedByRole);
+        i.ReportedByRole,
+        i.EstimatedCost);
 
     private static (IncidentResponse? Incident, string? Error, int StatusCode) Fail(string error, int status)
         => (null, error, status);

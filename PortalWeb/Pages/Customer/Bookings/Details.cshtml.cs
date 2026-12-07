@@ -26,6 +26,8 @@ public class DetailsModel(CarRentalApiClient api, AuthSession auth) : RolePageMo
     [BindProperty] public string Method { get; set; } = "BankTransfer";
     [BindProperty] public string? TransactionRef { get; set; }
     [BindProperty] public string? CancellationReason { get; set; }
+    /// <summary>C8: "Báo thất lạc đồ" text.</summary>
+    [BindProperty] public string? LostItemDescription { get; set; }
 
     public static readonly string[] PaymentMethods = ["Cash", "BankTransfer", "MoMo", "VNPay"];
 
@@ -192,6 +194,30 @@ public class DetailsModel(CarRentalApiClient api, AuthSession auth) : RolePageMo
         var denied = RequireRole(auth, "Customer");
         if (denied is not null) return denied;
         return RedirectToPage("Contract", new { id });
+    }
+
+    /// <summary>C8: lost item in the car, up to 7 days after the trip (Backend checks the window).</summary>
+    public async Task<IActionResult> OnPostLostItemAsync(int id)
+    {
+        var denied = RequireRole(auth, "Customer");
+        if (denied is not null) return denied;
+        if (!await LoadAsync(id)) return RedirectToPage("Index");
+
+        if (string.IsNullOrWhiteSpace(LostItemDescription))
+        {
+            ErrorMessage = "Vui lòng mô tả món đồ bị thất lạc.";
+            return Page();
+        }
+
+        var error = await api.ReportLostItemAsync(id, LostItemDescription.Trim());
+        if (error is not null)
+            ErrorMessage = error;
+        else
+        {
+            InfoMessage = "Đã gửi báo thất lạc đồ. Điều phối sẽ liên hệ bạn sớm.";
+            LostItemDescription = null;
+        }
+        return Page();
     }
 
     public async Task<IActionResult> OnPostCancelAsync(int id)

@@ -22,6 +22,8 @@ public class CustomerVehicleInteractionsController(CustomerVehicleInteractionSer
         return status switch
         {
             StatusCodes.Status201Created when data is not null => StatusCode(StatusCodes.Status201Created, data),
+            StatusCodes.Status200OK when data is not null => Ok(data), // deduped VIEW / CLICK_BOOK
+
             StatusCodes.Status404NotFound => NotFound(new { message = error }),
             _ => BadRequest(new { message = error })
         };

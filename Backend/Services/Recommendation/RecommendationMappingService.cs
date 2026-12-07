@@ -44,18 +44,18 @@ public class RecommendationMappingService(
     public async Task<RecommendationResultDto> GetRecommendationsForCustomerAsync(
         int customerId,
         int topK,
+        DateTime? startDate = null,
+        DateTime? endDate = null,
         CancellationToken cancellationToken = default)
     {
         if (topK is < MinTopK or > MaxTopK)
-        {
-            return new RecommendationResultDto(
-                Success: false,
-                CustomerId: customerId,
-                PredictedSegment: null,
-                Recommendations: [],
-                Reason: $"topK phải từ {MinTopK} đến {MaxTopK}.",
-                StatusCode: StatusCodes.Status400BadRequest);
-        }
+            return BadRequest(customerId, $"topK phải từ {MinTopK} đến {MaxTopK}.");
+
+        if (startDate.HasValue != endDate.HasValue)
+            return BadRequest(customerId, "Cần gửi đủ cả ngày nhận (startDate) và ngày trả (endDate).");
+        if (startDate is DateTime s && endDate is DateTime e && e <= s)
+            return BadRequest(customerId, "Ngày trả phải sau ngày nhận.");
+        var window = startDate is DateTime ws && endDate is DateTime we ? (Start: ws, End: we) : ((DateTime Start, DateTime End)?)null;
 
         var customer = await db.Customers
             .AsNoTracking()
@@ -80,9 +80,12 @@ public class RecommendationMappingService(
         // Party size known -> ask V7 for a larger candidate pool so cars with enough seats can be
         // ranked first even when V7's own Top-K is full of smaller cars.
         int? partySize = customer.FamilySize is > 0 ? customer.FamilySize : null;
-        var poolSize = partySize is null
-            ? topK
-            : Math.Clamp(_options.SeatCandidatePool, topK, MaxPythonTopK);
+        // Rental dates known -> busy cars will be dropped, so take the widest pool to keep Top-K full.
+        var poolSize = window is not null
+            ? MaxPythonTopK
+            : partySize is null
+                ? topK
+                : Math.Clamp(_options.SeatCandidatePool, topK, MaxPythonTopK);
         // Cold-start: no history -> weight 0 -> Python returns the original V7 ranking.
         var pythonRequest = CustomerV7ProfileBuilder.ToPythonRequest(profile, poolSize) with
         {
@@ -133,6 +136,21 @@ public class RecommendationMappingService(
             lastMaintenance.TryGetValue(v.VehicleId, out var last);
             return MaintenanceAlertService.IsBlockedForNewSchedule(v, last, utcNow);
         }
+        // C3: with rental dates, a car is offered only if it can really be booked for that window.
+        var schedule = new ScheduleConflictService(db);
+        var openMaintenance = window is null ? [] : await schedule.GetOpenMaintenanceVehicleIdsAsync();
+        var busyFiltered = 0;
+        async Task<bool> FreeInWindowAsync(Vehicle v)
+        {
+            if (window is not { } w)
+                return true;
+            var free = v.Status is not (VehicleStatuses.Inactive or VehicleStatuses.Maintenance)
+                && !openMaintenance.Contains(v.VehicleId)
+                && !MaintenanceDue(v)
+                && !ScheduleConflictService.InspectionExpiresBefore(v, w.End)
+                && !await schedule.HasVehicleConflictAsync(v.VehicleId, w.Start, w.End);
+            return free;
+        }
         bool? OverBudget(Vehicle v) => customer.TripBudgetPerDay is double budget && v.VehicleType is { } type
             ? type.PricePerDay > (decimal)budget
             : null;
@@ -158,6 +176,12 @@ public class RecommendationMappingService(
                 continue;
             }
 
+            if (!await FreeInWindowAsync(m.Vehicle))
+            {
+                busyFiltered++;
+                continue;
+            }
+
             var python = byCarId.GetValueOrDefault(m.CarId);
             // Physical seats from the V7 catalog; the DB type is coarser (V7VehicleSeeder files every
             // SUV/Crossover under "7 chỗ"). Cars outside the catalog fall back to the type's capacity.
@@ -180,7 +204,11 @@ public class RecommendationMappingService(
                 OverBudget: OverBudget(m.Vehicle),
                 Seats: seats,
                 SeatsOk: partySize is int people ? seats >= people : null,
-                MaintenanceDue: MaintenanceDue(m.Vehicle)));
+                MaintenanceDue: MaintenanceDue(m.Vehicle),
+                TextSimilarity: python?.TextSimilarity,
+                StructuredSimilarity: python?.StructuredSimilarity,
+                MlSegmentProbability: python?.MlSegmentProbability,
+                V7Score: python?.V7Score));
         }
 
         var v7Count = items.Count;
@@ -227,13 +255,26 @@ public class RecommendationMappingService(
                         MaintenanceDue: false,
                         FromBusinessRule: true))
                     .ToList();
+                if (window is not null)
+                {
+                    var byId = vehicles.ToDictionary(v => v.VehicleId);
+                    var freeFitting = new List<RecommendationItemDto>();
+                    foreach (var f in fitting)
+                        if (await FreeInWindowAsync(byId[f.VehicleId]))
+                            freeFitting.Add(f);
+                    fitting = freeFitting;
+                }
                 items = fitting.Concat(items).ToList();
             }
         }
         items = items.Take(topK).ToList();
 
         string? reason = null;
-        if (v7Count == 0)
+        if (v7Count == 0 && busyFiltered > 0)
+        {
+            reason = $"Tất cả {busyFiltered} xe phù hợp đều đã có lịch trong khoảng thời gian này. Hãy thử đổi ngày thuê.";
+        }
+        else if (v7Count == 0)
         {
             reason =
                 $"Không map được car_id nào sang Vehicle SQLite (unmapped={map.UnmappedCount}, ambiguous={map.AmbiguousCount}). " +
@@ -255,8 +296,19 @@ public class RecommendationMappingService(
             DuplicateVehicleCount: duplicateVehicleCount,
             PartySize: partySize,
             CandidateCount: pythonData.Recommendations.Count,
-            MappedCount: v7Count);
+            MappedCount: v7Count,
+            AvailabilityFiltered: window is not null,
+            BusyFilteredCount: busyFiltered);
     }
+
+    private static RecommendationResultDto BadRequest(int customerId, string reason)
+        => new(
+            Success: false,
+            CustomerId: customerId,
+            PredictedSegment: null,
+            Recommendations: [],
+            Reason: reason,
+            StatusCode: StatusCodes.Status400BadRequest);
 
     /// <summary>V7 Python accepts top_k up to 50.</summary>
     public const int MaxPythonTopK = 50;

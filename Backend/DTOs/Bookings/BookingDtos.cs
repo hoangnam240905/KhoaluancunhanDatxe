@@ -132,7 +132,16 @@ public record VehicleConditionRequest(
     string? Notes = null,
     string? ExteriorCondition = null,
     string? TechnicalCondition = null,
-    bool? OriginalLicenseChecked = null);
+    bool? OriginalLicenseChecked = null,
+    // C8 — return report: damage items (Scratch, Dent, FlatTyre, BrokenEquipment, Other), estimated compensation
+    // (draft, confirmed at settlement), a note, and belongings the customer left in the car.
+    IReadOnlyList<string>? DamageItems = null,
+    decimal? DamageEstimate = null,
+    string? DamageNote = null,
+    string? LeftItems = null);
+
+/// <summary>C8: customer reports an item lost in the car, within 7 days after the trip.</summary>
+public record LostItemReportRequest(string? Description);
 
 public record TripAssignmentResponse(
     int AssignmentId,

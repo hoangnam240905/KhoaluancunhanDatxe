@@ -66,6 +66,8 @@ public class BookingService(
             var schedule = new ScheduleConflictService(db);
             if (await schedule.GetMaintenanceNewScheduleBlockReasonAsync(vehicleId) is string maintBlock)
                 return (null, maintBlock);
+            if (ScheduleConflictService.InspectionExpiresBefore(vehicle, request.EndDate))
+                return (null, ScheduleConflictService.InspectionExpiredMessage);
             if (await schedule.HasVehicleConflictAsync(vehicleId, request.StartDate, request.EndDate))
             {
                 return (null,

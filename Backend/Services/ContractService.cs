@@ -61,7 +61,10 @@ public class ContractService(
             DepositAmount = booking.QuotedDepositAmount,
             CreatedAt = DateTime.UtcNow,
             CancelMinHoursSnapshot = cancelMinHours,
-            TermsSnapshot = JsonSerializer.Serialize(ContractTerms.Build(cancelMinHours))
+            TermsSnapshot = JsonSerializer.Serialize(ContractTerms.Build(
+                cancelMinHours,
+                booking.QuotedPricePerDay,
+                RentalModes.TryResolve(booking.RentalMode, out var contractMode) && contractMode == RentalModes.SelfDrive))
         };
         db.Contracts.Add(contract);
         await db.SaveChangesAsync();

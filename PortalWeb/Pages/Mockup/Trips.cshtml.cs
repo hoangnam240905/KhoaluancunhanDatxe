@@ -204,6 +204,23 @@ public class TripsModel(CarRentalApiClient api, AuthSession auth) : RolePageMode
         return await ActionOkTripAsync(data);
     }
 
+    /// <summary>C6 demo button "Giả lập trả trễ": warning + up to 3 replacement cars for the next trip.</summary>
+    public async Task<IActionResult> OnPostSimulateLateAsync(int id, double hours)
+    {
+        var denied = RequireRole(auth, "Dispatcher");
+        if (denied is not null) return denied;
+        var (data, error) = await api.SimulateLateReturnAsync(id, hours);
+        return data is null ? ActionFail(error ?? "Không giả lập được trả trễ.") : new JsonResult(new { ok = true, risk = data }, JsonOpts);
+    }
+
+    /// <summary>C6: trips already overdue right now (banner on the Trips page).</summary>
+    public async Task<IActionResult> OnGetLateRisksAsync()
+    {
+        var denied = RequireRole(auth, "Dispatcher");
+        if (denied is not null) return denied;
+        return new JsonResult(new { ok = true, risks = await api.GetLateReturnRisksAsync() }, JsonOpts);
+    }
+
     /// <summary>Free cars for a vehicle change (plan1.md Phần I): same type first, other types only when none.</summary>
     public async Task<IActionResult> OnGetVehicleChangeOptionsAsync(int id)
     {
@@ -280,7 +297,8 @@ public class TripsModel(CarRentalApiClient api, AuthSession auth) : RolePageMode
     }
 
     public async Task<IActionResult> OnPostCompleteAsync(int id, decimal? odometerKm, decimal? fuelLevel,
-        string? exteriorCondition, string? technicalCondition, string? notes)
+        string? exteriorCondition, string? technicalCondition, string? notes,
+        string? damageItems, decimal? damageEstimate, string? damageNote, string? leftItems)
     {
         var denied = RequireRole(auth, "Dispatcher");
         if (denied is not null) return denied;
@@ -298,7 +316,14 @@ public class TripsModel(CarRentalApiClient api, AuthSession auth) : RolePageMode
             FuelLevel = fuel,
             ExteriorCondition = exteriorCondition,
             TechnicalCondition = technicalCondition,
-            Notes = notes
+            Notes = notes,
+            // C8: comma-separated codes from the checkboxes.
+            DamageItems = string.IsNullOrWhiteSpace(damageItems)
+                ? null
+                : damageItems.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+            DamageEstimate = damageEstimate,
+            DamageNote = damageNote,
+            LeftItems = leftItems
         };
 
         var (data, error) = await api.CompleteSelfDriveAsync(id, condition);
@@ -337,6 +362,12 @@ public class TripsModel(CarRentalApiClient api, AuthSession auth) : RolePageMode
                 .GroupBy(i => i.BookingId)
                 .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.OccurredAt).First());
 
+            // C8: open "ReturnDamage" incidents carry the draft compensation the settlement form pre-fills.
+            var damageDraft = incidents
+                .Where(i => i.IncidentType == "ReturnDamage" && i.EstimatedCost is > 0)
+                .GroupBy(i => i.BookingId)
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.EstimatedCost!.Value));
+
             var fleetDrivers = (fleet?.Drivers ?? [])
                 .ToDictionary(d => d.DriverId, d => d);
 
@@ -362,7 +393,8 @@ public class TripsModel(CarRentalApiClient api, AuthSession auth) : RolePageMode
                     if (vid is int vehicleId)
                         fuelByVehicle.TryGetValue(vehicleId, out lastFuel);
                     openDisputes.TryGetValue(b.BookingId, out var dispute);
-                    return TripsUi.ToTripRow(b, insp ?? [], inc, fd, lastFuel, dispute);
+                    damageDraft.TryGetValue(b.BookingId, out var draft);
+                    return TripsUi.ToTripRow(b, insp ?? [], inc, fd, lastFuel, dispute, draft);
                 })
                 .Cast<object>()
                 .ToList();

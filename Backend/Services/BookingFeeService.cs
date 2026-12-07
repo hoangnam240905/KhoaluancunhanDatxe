@@ -31,9 +31,17 @@ public class BookingFeeService(CarRentalDbContext db, PricingService pricing)
             startFuel,
             returnInspection.FuelLevel);
 
+        // C7: late return per started hour (Vietnam wall-clock vs the planned EndDate) and, for self-drive,
+        // fuel short vs the handover. Rates live in ReturnFeePolicy.
+        RentalModes.TryResolve(booking.RentalMode, out var rentalMode);
+        var returnedAtLocal = TimeZoneInfo.ConvertTimeFromUtc(
+            DateTime.SpecifyKind(returnInspection.ActualAt, DateTimeKind.Utc), VietnamTime.Zone);
+        var lateFee = ReturnFeePolicy.CalculateLate(booking.EndDate, returnedAtLocal, booking.QuotedPricePerDay);
+        var fuelFee = rentalMode == RentalModes.SelfDrive ? ReturnFeePolicy.CalculateFuel(breakdown.FuelDrop) : null;
+
         // Price difference of the vehicle changes the customer agreed to (positive = pays more, negative = refund).
         booking.FinalAmount = breakdown.FinalAmount is decimal final
-            ? Math.Max(0, final + changes.Sum(c => c.PriceDifference))
+            ? Math.Max(0, final + changes.Sum(c => c.PriceDifference) + (lateFee?.Amount ?? 0) + (fuelFee?.Amount ?? 0))
             : null;
 
         if (breakdown.ExtraKmAmount > 0)
@@ -48,19 +56,11 @@ public class BookingFeeService(CarRentalDbContext db, PricingService pricing)
             await TryAddAsync(booking.BookingId, BookingFeeTypes.ExtraKm, description, breakdown.ExtraKmAmount);
         }
 
-        if (breakdown.LateFeeAmount is > 0)
-            await TryAddAsync(
-                booking.BookingId,
-                BookingFeeTypes.LateFee,
-                $"Phí trả muộn {breakdown.LateDays} ngày",
-                breakdown.LateFeeAmount.Value);
+        if (lateFee is not null)
+            await TryAddAsync(booking.BookingId, BookingFeeTypes.LateFee, lateFee.Description, lateFee.Amount);
 
-        if (breakdown.FuelFeeAmount is > 0)
-            await TryAddAsync(
-                booking.BookingId,
-                BookingFeeTypes.Fuel,
-                $"Nhiên liệu giảm {breakdown.FuelDrop}",
-                breakdown.FuelFeeAmount.Value);
+        if (fuelFee is not null)
+            await TryAddAsync(booking.BookingId, BookingFeeTypes.Fuel, fuelFee.Description, fuelFee.Amount);
     }
 
     public async Task<bool> TryAddAsync(int bookingId, string feeType, string? description, decimal amount)

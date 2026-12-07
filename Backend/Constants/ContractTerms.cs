@@ -6,7 +6,16 @@ namespace Backend.Constants;
 /// </summary>
 public static class ContractTerms
 {
-    public static IReadOnlyList<string> Build(int cancelMinHours) =>
+    /// <param name="pricePerDay">Agreed day price of the car type: the late-fee term then states the real amount per hour (C7).</param>
+    /// <param name="selfDrive">Self-drive bookings also get the fuel term (with a driver, fuel is in the km price).</param>
+    public static IReadOnlyList<string> Build(int cancelMinHours, decimal? pricePerDay = null, bool selfDrive = false) =>
+    [
+        .. BaseTerms(cancelMinHours),
+        Backend.Services.ReturnFeePolicy.LateContractTerm(pricePerDay),
+        .. (selfDrive ? new[] { Backend.Services.ReturnFeePolicy.FuelContractTerm() } : [])
+    ];
+
+    private static IReadOnlyList<string> BaseTerms(int cancelMinHours) =>
     [
         "Khách hàng sử dụng xe đúng mục đích thuê.",
         "Thời gian nhận và trả xe được thực hiện theo thông tin đơn thuê.",

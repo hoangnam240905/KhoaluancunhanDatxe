@@ -46,7 +46,7 @@ public class DispatchService(
 
         if (booking.AssignedVehicleId is int vehicleId and > 0)
         {
-            var (vehicle, vehicleFail) = await LoadAssignableVehicleAsync(vehicleId, booking.VehicleTypeId);
+            var (vehicle, vehicleFail) = await LoadAssignableVehicleAsync(vehicleId, booking.VehicleTypeId, booking.EndDate);
             if (vehicle is null)
                 return vehicleFail ?? AssignTripResult.Fail("Xe không khả dụng.");
 
@@ -360,7 +360,10 @@ public class DispatchService(
             && ResolveMode(booking.RentalMode) == RentalModes.SelfDrive)
             return Fail(VehicleInspectionRules.HandoverRequired);
 
-        var returnAt = DateTime.UtcNow;
+        // Booking.StartDate/EndDate are Vietnam wall-clock (as entered on web/app); compare in the same clock.
+        if (ReturnReportService.Validate(request) is string reportError)
+            return Fail(reportError);
+        var returnAt = Backend.Validation.VietnamTime.Now;
         var scheduleBlock = await schedule.GetLateReturnScheduleBlockAsync(
             booking, returnAt, vehicleId, booking.TripAssignment?.DriverId);
         if (scheduleBlock is not null)
@@ -406,6 +409,8 @@ public class DispatchService(
         }
 
         await VehicleOccupancy.ReleaseIfIdleAsync(db, vehicle.VehicleId, booking.BookingId);
+        // C8: damage → incident (+ repair), belongings left in the car → incident + customer notice.
+        await new ReturnReportService(db).ApplyAsync(booking, vehicle, request, dispatcherId);
 
         AddHistory(bookingId, oldStatus, BookingStatuses.Completed, dispatcherId, "Điều phối tiếp nhận trả xe");
 
@@ -435,7 +440,7 @@ public class DispatchService(
         if (await db.TripAssignments.AnyAsync(t => t.BookingId == booking.BookingId))
             return AssignTripResult.Fail("Đơn đã được phân công tài xế và xe.");
 
-        var (vehicle, vehicleFail) = await LoadAssignableVehicleAsync(request.VehicleId, booking.VehicleTypeId);
+        var (vehicle, vehicleFail) = await LoadAssignableVehicleAsync(request.VehicleId, booking.VehicleTypeId, booking.EndDate);
         if (vehicle is null)
             return vehicleFail ?? AssignTripResult.Fail("Xe không khả dụng.");
         if (await schedule.HasVehicleConflictAsync(
@@ -518,7 +523,7 @@ public class DispatchService(
         if (await db.TripAssignments.AnyAsync(t => t.BookingId == booking.BookingId))
             return AssignTripResult.Fail("Đơn đã có phân công chuyến.");
 
-        var (vehicle, vehicleFail) = await LoadAssignableVehicleAsync(request.VehicleId, booking.VehicleTypeId);
+        var (vehicle, vehicleFail) = await LoadAssignableVehicleAsync(request.VehicleId, booking.VehicleTypeId, booking.EndDate);
         if (vehicle is null)
             return vehicleFail ?? AssignTripResult.Fail("Xe không khả dụng.");
         if (await schedule.HasVehicleConflictAsync(
@@ -559,7 +564,7 @@ public class DispatchService(
     }
 
     private async Task<(Vehicle? Vehicle, AssignTripResult? Fail)> LoadAssignableVehicleAsync(
-        int vehicleId, int expectedTypeId)
+        int vehicleId, int expectedTypeId, DateTime end)
     {
         var vehicle = await db.Vehicles.FirstOrDefaultAsync(v => v.VehicleId == vehicleId);
         if (vehicle is null)
@@ -573,6 +578,8 @@ public class DispatchService(
             return (null, AssignTripResult.Fail("Xe không khả dụng."));
         if (vehicle.TypeId != expectedTypeId)
             return (null, AssignTripResult.Fail("Xe không thuộc loại xe được đặt."));
+        if (ScheduleConflictService.InspectionExpiresBefore(vehicle, end))
+            return (null, AssignTripResult.Fail(ScheduleConflictService.InspectionExpiredMessage));
 
         return (vehicle, null);
     }

@@ -5,7 +5,10 @@ public record CustomerRecommendationApiResponse(
     string PredictedSegment,
     IReadOnlyList<CustomerRecommendationApiItem> Recommendations,
     // "Số người đi" from the profile (null when unknown): drives seats-first ordering.
-    int? PartySize = null);
+    int? PartySize = null,
+    // startDate/endDate sent: only cars free for the whole window are listed; BusyFilteredCount were removed.
+    bool AvailabilityFiltered = false,
+    int BusyFilteredCount = 0);
 
 public record CustomerRecommendationApiItem(
     int VehicleId,
@@ -30,4 +33,9 @@ public record CustomerRecommendationApiItem(
     bool? MaintenanceDue = null,
     bool FromBusinessRule = false,
     // The car's own primary photo (null → "Chưa có ảnh" on the web).
-    string? PrimaryImageUrl = null);
+    string? PrimaryImageUrl = null,
+    // Score breakdown (council review C5): FinalScore = blend(0.4·Text + 0.4·Structured + 0.2·ML, HistoryAffinity).
+    double? TextSimilarity = null,
+    double? StructuredSimilarity = null,
+    double? MlSegmentProbability = null,
+    double? V7Score = null);

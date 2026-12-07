@@ -62,8 +62,9 @@ public class RecommendationService(
         var maintenanceBlocked = await schedule.GetMaintenanceBlockedVehicleIdsAsync();
         foreach (var vehicle in vehicles)
         {
-            var calendarFree = !await schedule.HasVehicleConflictAsync(
-                vehicle.VehicleId, startDate.Value, endDate.Value);
+            // Inspection expiring before the return day (Q4a) makes the car unusable for this window.
+            var calendarFree = !ScheduleConflictService.InspectionExpiresBefore(vehicle, endDate.Value)
+                && !await schedule.HasVehicleConflictAsync(vehicle.VehicleId, startDate.Value, endDate.Value);
             vehicleSnapshots.Add(new RecommenderVehicleSnapshot(
                 vehicle.VehicleId,
                 vehicle.TypeId,

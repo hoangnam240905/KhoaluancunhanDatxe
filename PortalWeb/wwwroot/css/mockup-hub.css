@@ -518,6 +518,18 @@ body.mk-body {
     height: 120px; border: 1px dashed #94a3b8; border-radius: 12px;
     display: grid; place-items: center; color: var(--mk-muted); background: #f8fafc; font-weight: 700;
 }
+/* C8: damage checkboxes on the return form */
+.op-damage { border: 1px dashed #cbd5e1; border-radius: 10px; padding: 0.5rem 0.7rem; }
+.op-damage-items { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0.3rem 0; }
+.op-damage-items label { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 500; white-space: nowrap; width: auto; }
+.op-damage-items input[type=checkbox] { width: auto; min-width: 0; height: auto; margin: 0; flex: 0 0 auto; }
+
+/* C6: late return warning (banner + simulation result) */
+.op-late-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 0.6rem 0.9rem; margin-bottom: 0.9rem; }
+.op-late-banner[hidden] { display: none; }
+.op-late-warn { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; border-radius: 10px; padding: 0.55rem 0.8rem; font-weight: 600; }
+.op-late-hit { border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; }
+.op-late-hit ol { margin: 0.25rem 0 0.5rem 1.1rem; padding: 0; }
 .op-settle { width: 100%; font-size: 0.86rem; }
 .op-settle th { text-align: left; color: var(--mk-muted); font-weight: 600; padding: 0.25rem 0; }
 .op-settle td { text-align: right; font-weight: 700; padding: 0.25rem 0; }

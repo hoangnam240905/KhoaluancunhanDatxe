@@ -93,9 +93,15 @@ public class Phase4Group3ApiTests : IClassFixture<IsolatedApiFactory>
         Assert.Equal(HttpStatusCode.OK, rec.StatusCode);
 
         var token = await LoginAsync(client, "customer1@gmail.com");
-        var body = """
-            {"vehicleTypeId":1,"pickupAddress":"A","dropoffAddress":"B","startDate":"2026-12-01T08:00:00","endDate":"2026-12-02T18:00:00","rentalMode":"SelfDrive","estimatedDistance":20}
-            """;
+        // Dates relative to today: a fixed date turns into the past and the Backend rightly refuses it.
+        var start = DateTime.Today.AddDays(60).AddHours(8);
+        var body = JsonSerializer.Serialize(new
+        {
+            vehicleTypeId = 1, pickupAddress = "A", dropoffAddress = "B",
+            startDate = start.ToString("yyyy-MM-ddTHH:mm:ss"),
+            endDate = start.AddDays(1).AddHours(10).ToString("yyyy-MM-ddTHH:mm:ss"),
+            rentalMode = "SelfDrive", estimatedDistance = 20
+        });
         var flagged = Authed(HttpMethod.Post, "/api/bookings?fromRecommendation=true", token,
             new StringContent(body, Encoding.UTF8, "application/json"));
         var flaggedRes = await client.SendAsync(flagged);

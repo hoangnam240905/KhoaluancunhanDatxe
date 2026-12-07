@@ -498,6 +498,10 @@ class ApiService {
     String? notes,
     String? exteriorCondition,
     String? technicalCondition,
+    List<String> damageItems = const [],
+    double? damageEstimate,
+    String? damageNote,
+    String? leftItems,
   }) async {
     final body = VehicleCondition.toJson(
       odometerKm: odometerKm,
@@ -507,6 +511,15 @@ class ApiService {
       exteriorCondition: exteriorCondition,
       technicalCondition: technicalCondition,
     );
+    // C8: damage / belongings found at return.
+    if (body != null) {
+      if (damageItems.isNotEmpty) body['damageItems'] = damageItems;
+      if (damageEstimate != null && damageEstimate > 0) body['damageEstimate'] = damageEstimate;
+      final dn = damageNote?.trim();
+      if (dn != null && dn.isNotEmpty) body['damageNote'] = dn;
+      final li = leftItems?.trim();
+      if (li != null && li.isNotEmpty) body['leftItems'] = li;
+    }
     final response = await http.post(
       Uri.parse(
         '${ApiConfig.baseUrl}/api/drivers/trips/$assignmentId/complete',

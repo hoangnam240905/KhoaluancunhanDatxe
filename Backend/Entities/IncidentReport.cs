@@ -25,6 +25,9 @@ public class IncidentReport
     public DateTime? ResolvedAt { get; set; }
     public string? ResolutionNote { get; set; }
 
+    /// <summary>C8: estimated compensation from the return report — a draft the dispatcher confirms at settlement.</summary>
+    public decimal? EstimatedCost { get; set; }
+
     public Booking Booking { get; set; } = null!;
     public TripAssignment? Assignment { get; set; }
     public Driver? Driver { get; set; }

@@ -90,8 +90,8 @@ public class LateReturnScheduleIntegrationTests
     private static async Task<(int BookingId, int VehicleId)> StartSelfDriveInProgressAsync(
         IsolatedCarRentalDb iso, BookingService bookings, DispatchService dispatch)
     {
-        var start = DateTime.UtcNow.AddMinutes(-30);
-        var end = DateTime.UtcNow.AddHours(6);
+        var start = Backend.Validation.VietnamTime.Now.AddMinutes(-30);
+        var end = Backend.Validation.VietnamTime.Now.AddHours(6);
         var created = await CreateWithTimesAsync(iso, bookings, SelfDrive, start, end);
         Assert.NotNull(created);
         await dispatch.ConfirmBookingAsync(created.BookingId, 2);
@@ -152,7 +152,7 @@ public class LateReturnScheduleIntegrationTests
         var complete = await dispatch.CompleteSelfDriveAsync(
             bookingId, 2, TestDispatchReady.InspectionForBooking(iso.Db, bookingId, extraKm: 5));
         Assert.Null(complete.Error);
-        Assert.True(DateTime.UtcNow < iso.Db.Bookings.AsNoTracking().Single(b => b.BookingId == bookingId).EndDate
+        Assert.True(Backend.Validation.VietnamTime.Now < iso.Db.Bookings.AsNoTracking().Single(b => b.BookingId == bookingId).EndDate
             || complete.Booking!.Status == BookingStatuses.Completed);
         // Booking is completed; reload EndDate from before complete by using response Start/End.
         Assert.True(complete.Booking!.EndDate > complete.Booking.StartDate);
@@ -160,21 +160,24 @@ public class LateReturnScheduleIntegrationTests
     }
 
     [Fact]
-    public async Task Late_complete_without_follower_still_completes_without_invented_late_fee()
+    public async Task Late_complete_without_follower_completes_and_charges_hourly_late_fee()
     {
         using var iso = new IsolatedCarRentalDb();
         var (bookings, dispatch, _, _) = Services(iso);
         var (bookingId, _) = await StartSelfDriveInProgressAsync(iso, bookings, dispatch);
-        ForcePlannedEndInPast(iso, bookingId, DateTime.UtcNow.AddHours(-2));
+        ForcePlannedEndInPast(iso, bookingId, Backend.Validation.VietnamTime.Now.AddHours(-2));
 
         var stored = iso.Db.Bookings.Find(bookingId)!;
-        Assert.True(PricingService.ResolveLateExcessOverEnd(stored.EndDate, DateTime.UtcNow) > TimeSpan.Zero);
+        Assert.True(PricingService.ResolveLateExcessOverEnd(stored.EndDate, Backend.Validation.VietnamTime.Now) > TimeSpan.Zero);
 
         var complete = await dispatch.CompleteSelfDriveAsync(
             bookingId, 2, TestDispatchReady.InspectionForBooking(iso.Db, bookingId, extraKm: 20));
         Assert.Null(complete.Error);
         Assert.Equal(BookingStatuses.Completed, complete.Booking!.Status);
-        Assert.DoesNotContain(complete.Booking.Fees, f => f.FeeType == BookingFeeTypes.LateFee);
+        // C7 (2026-12-06): 2 h past the planned end → at least 2 started hours × 10% of the day price.
+        var late = Assert.Single(complete.Booking.Fees, f => f.FeeType == BookingFeeTypes.LateFee);
+        var perHour = ReturnFeePolicy.PerHour(iso.Db.Bookings.Find(bookingId)!.QuotedPricePerDay!.Value);
+        Assert.True(late.Amount >= 2 * perHour, $"late fee {late.Amount}");
     }
 
     [Fact]
@@ -183,10 +186,10 @@ public class LateReturnScheduleIntegrationTests
         using var iso = new IsolatedCarRentalDb();
         var (bookings, dispatch, _, _) = Services(iso);
         var (bookingId, vehicleId) = await StartSelfDriveInProgressAsync(iso, bookings, dispatch);
-        ForcePlannedEndInPast(iso, bookingId, DateTime.UtcNow.AddHours(-3));
+        ForcePlannedEndInPast(iso, bookingId, Backend.Validation.VietnamTime.Now.AddHours(-3));
 
         // Next trip starts 1h from now → gap from actual return (now) is 1h < 2h buffer.
-        AddOccupyingFollower(iso, vehicleId, start: DateTime.UtcNow.AddHours(1), end: DateTime.UtcNow.AddHours(5));
+        AddOccupyingFollower(iso, vehicleId, start: Backend.Validation.VietnamTime.Now.AddHours(1), end: Backend.Validation.VietnamTime.Now.AddHours(5));
 
         var complete = await dispatch.CompleteSelfDriveAsync(
             bookingId, 2, TestDispatchReady.InspectionForBooking(iso.Db, bookingId, extraKm: 20));
@@ -203,10 +206,10 @@ public class LateReturnScheduleIntegrationTests
         using var iso = new IsolatedCarRentalDb();
         var (bookings, dispatch, _, _) = Services(iso);
         var (bookingId, vehicleId) = await StartSelfDriveInProgressAsync(iso, bookings, dispatch);
-        ForcePlannedEndInPast(iso, bookingId, DateTime.UtcNow.AddHours(-3));
+        ForcePlannedEndInPast(iso, bookingId, Backend.Validation.VietnamTime.Now.AddHours(-3));
 
         // Gap > 2h from now → not a conflict under existing OverlapsWithBuffer.
-        AddOccupyingFollower(iso, vehicleId, start: DateTime.UtcNow.AddHours(2).AddMinutes(5), end: DateTime.UtcNow.AddHours(6));
+        AddOccupyingFollower(iso, vehicleId, start: Backend.Validation.VietnamTime.Now.AddHours(2).AddMinutes(5), end: Backend.Validation.VietnamTime.Now.AddHours(6));
 
         var complete = await dispatch.CompleteSelfDriveAsync(
             bookingId, 2, TestDispatchReady.InspectionForBooking(iso.Db, bookingId, extraKm: 20));
@@ -219,8 +222,8 @@ public class LateReturnScheduleIntegrationTests
     {
         using var iso = new IsolatedCarRentalDb();
         var (bookings, dispatch, drivers, _) = Services(iso);
-        var start = DateTime.UtcNow.AddMinutes(-20);
-        var end = DateTime.UtcNow.AddHours(6);
+        var start = Backend.Validation.VietnamTime.Now.AddMinutes(-20);
+        var end = Backend.Validation.VietnamTime.Now.AddHours(6);
         var created = await CreateWithTimesAsync(iso, bookings, WithDriver, start, end);
         await dispatch.ConfirmBookingAsync(created!.BookingId, 2);
         TestDispatchReady.EnsureSignedAndPaid(iso.Db, created.BookingId);

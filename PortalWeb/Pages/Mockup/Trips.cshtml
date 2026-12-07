@@ -14,6 +14,7 @@ else
     <div class="mk-banner">Vận hành chuyến — theo dõi và xử lý các chuyến thuê xe đang vận hành. Dữ liệu cập nhật từ Backend (bookings, inspections, incidents, fleet-status).</div>
 }
 
+<div class="op-late-banner" id="opLateBanner" hidden></div>
 <div class="mk-metrics op-metrics" id="opMetrics" data-source="api">
     <button type="button" class="mk-metric is-clickable" data-metric="today">
         <i class="op-metric-icon is-blue bi bi-calendar3"></i>
@@ -158,6 +159,8 @@ else
         vehicleChangeOptions: '@Url.Page("/Mockup/Trips", "VehicleChangeOptions")',
         changeVehicle: '@Url.Page("/Mockup/Trips", "ChangeVehicle")',
         settle: '@Url.Page("/Mockup/Trips", "Settle")',
+        simulateLate: '@Url.Page("/Mockup/Trips", "SimulateLate")',
+        lateRisks: '@Url.Page("/Mockup/Trips", "LateRisks")',
         reportIncident: '@Url.Page("/Mockup/Trips", "ReportIncident")'
         };
     </script>

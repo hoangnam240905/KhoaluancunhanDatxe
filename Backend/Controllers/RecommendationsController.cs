@@ -21,17 +21,22 @@ public class RecommendationsController(
     RecommendationLogService recommendationLogs,
     VehicleImageService images) : ControllerBase
 {
-    /// <summary>GET /api/recommendations?topK=5</summary>
+    /// <summary>
+    /// GET /api/recommendations?topK=5[&amp;startDate=...&amp;endDate=...]
+    /// With both dates (council review C3) cars already booked / locked in that window are removed.
+    /// </summary>
     [HttpGet]
     public async Task<ActionResult<CustomerRecommendationApiResponse>> Get(
         [FromQuery] int topK = 5,
+        [FromQuery] DateTime? startDate = null,
+        [FromQuery] DateTime? endDate = null,
         CancellationToken cancellationToken = default)
     {
         // JWT NameIdentifier == Customer.CustomerId for Customer role (same as other customer APIs).
         var customerId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
         var result = await mapping.GetRecommendationsForCustomerAsync(
-            customerId, topK, cancellationToken);
+            customerId, topK, startDate, endDate, cancellationToken);
 
         // Only V7-ranked cars are logged as recommendations (large-party rule additions have no V7 score).
         var v7Ranked = result.Recommendations.Where(r => !r.FromBusinessRule).ToList();
@@ -87,7 +92,13 @@ public class RecommendationsController(
                     SeatsOk: r.SeatsOk,
                     MaintenanceDue: r.MaintenanceDue,
                     FromBusinessRule: r.FromBusinessRule,
-                    PrimaryImageUrl: primaryImages.GetValueOrDefault(r.VehicleId)))
+                    PrimaryImageUrl: primaryImages.GetValueOrDefault(r.VehicleId),
+                    TextSimilarity: r.TextSimilarity,
+                    StructuredSimilarity: r.StructuredSimilarity,
+                    MlSegmentProbability: r.MlSegmentProbability,
+                    V7Score: r.V7Score))
                 .ToList(),
-            PartySize: result.PartySize);
+            PartySize: result.PartySize,
+            AvailabilityFiltered: result.AvailabilityFiltered,
+            BusyFilteredCount: result.BusyFilteredCount);
 }

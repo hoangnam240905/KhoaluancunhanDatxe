@@ -89,6 +89,15 @@
             }
             else
             {
+            @* Result of the actions on this page (cancel, deposit, lost-item report...). *@
+            @if (!string.IsNullOrWhiteSpace(Model.InfoMessage))
+            {
+                <div class="bd-flash bd-flash-ok" role="status"><i class="bi bi-check-circle"></i> @Model.InfoMessage</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+            {
+                <div class="bd-flash bd-flash-err" role="alert"><i class="bi bi-exclamation-triangle"></i> @Model.ErrorMessage</div>
+            }
             <div class="bd-timeline-wrap bd-card">
                 <h2>Trạng thái đơn</h2>
                 @if (d.IsCancelled)
@@ -207,9 +216,38 @@
                         {
                             <div class="bd-line"><span>Tiền cọc</span><span>@BookingDetailUi.Money(deposit)</span></div>
                         }
-                        @if (d.Remaining is decimal remain)
+                        @{
+                            // C7/C8: after the return the real total = quote + fees written at return / settlement.
+                            var fb = Model.Booking;
+                            var extraFees = fb?.Fees?.Where(f => f.FeeType != "ExtraKm").ToList() ?? [];
+                            var settledTotal = fb?.FinalAmount;
+                        }
+                        @if (d.Remaining is decimal remain && settledTotal is null)
                         {
                             <div class="bd-line"><span>Còn lại</span><span>@BookingDetailUi.Money(remain)</span></div>
+                        }
+                        @if (fb is not null && (settledTotal is not null || extraFees.Count > 0))
+                        {
+                            <h3 class="bd-subhead">Chi phí sau khi trả xe</h3>
+                            @foreach (var fee in extraFees)
+                            {
+                                var feeLabel = fee.FeeType switch
+                                {
+                                    "LateFee" => "Phí trả trễ",
+                                    "Fuel" => "Phí nhiên liệu",
+                                    "Damage" => "Bồi thường hư hỏng",
+                                    "VehicleChange" => "Chênh lệch đổi xe",
+                                    _ => "Phí khác"
+                                };
+                                <div class="bd-line"><span>@feeLabel@if (!string.IsNullOrWhiteSpace(fee.Description)) {<small class="bd-fee-desc">@fee.Description</small>}</span><span>@BookingDetailUi.Money(fee.Amount)</span></div>
+                            }
+                            @if (settledTotal is decimal finalTotal)
+                            {
+                                var owed = finalTotal - fb.PaidAmount;
+                                <div class="bd-line bd-total"><span>Tổng sau khi trả xe</span><strong>@BookingDetailUi.Money(finalTotal)</strong></div>
+                                <div class="bd-line"><span>Đã thanh toán</span><span>@BookingDetailUi.Money(fb.PaidAmount)</span></div>
+                                <div class="bd-line"><span>@(owed > 0 ? "Còn phải trả" : owed < 0 ? "Được hoàn lại" : "Đã tất toán")</span><span>@(owed == 0 ? "✓" : BookingDetailUi.Money(Math.Abs(owed)))</span></div>
+                            }
                         }
 
                         @if (d.Deposit is decimal depositBox)
@@ -269,6 +307,19 @@
                             <div class="bd-actions">
                                 <a class="bd-btn @(reviewBooking.Review is null ? "bd-btn-primary" : "bd-btn-ghost")" asp-page="Review" asp-route-id="@reviewBooking.BookingId">@(reviewBooking.Review is null ? "Đánh giá chuyến" : "Đã đánh giá")</a>
                             </div>
+                        }
+
+                        @if (Model.Booking is { Status: "Completed" } lostSource)
+                        {
+                            @* C8: lost item in the car, Backend accepts it up to 7 days after the return *@
+                            <details class="bd-actions bd-lost">
+                                <summary class="bd-btn bd-btn-ghost">Báo thất lạc đồ trên xe</summary>
+                                <form method="post" asp-page-handler="LostItem" asp-route-id="@lostSource.BookingId" class="mt-2">
+                                    <textarea name="LostItemDescription" class="form-control" rows="2" maxlength="300"
+                                              placeholder="Món đồ, màu sắc, để ở đâu trên xe (trong 7 ngày sau khi trả xe)"></textarea>
+                                    <button type="submit" class="bd-btn bd-btn-primary mt-2">Gửi báo thất lạc</button>
+                                </form>
+                            </details>
                         }
 
                         @if (Model.Booking is { } rebookSource && RebookUi.CanRebook(rebookSource))

@@ -14,7 +14,8 @@ public static class TripsUi
         IncidentResponse? openIncident,
         DispatchDriverStatusResponse? fleetDriver,
         decimal? lastKnownFuel = null,
-        InspectionDisputeResponse? openDispute = null)
+        InspectionDisputeResponse? openDispute = null,
+        decimal damageDraft = 0)
     {
         var mode = string.IsNullOrWhiteSpace(b.RentalMode) ? "WithDriver" : b.RentalMode;
         var isSelf = string.Equals(mode, "SelfDrive", StringComparison.OrdinalIgnoreCase);
@@ -80,6 +81,7 @@ public static class TripsUi
             hasActiveDeposit = b.HasActiveDeposit,
             settledBy = b.SettledAt is DateTime settledAt ? UiDisplay.Actor(b.SettledByName, "Dispatcher", settledAt) : null,
             settlementNote = b.SettlementNote,
+            damageDraft,
             ops,
             canHandoverApi = string.Equals(b.Status, "Assigned", StringComparison.OrdinalIgnoreCase),
             canCompleteApi = string.Equals(b.Status, "InProgress", StringComparison.OrdinalIgnoreCase)
@@ -238,9 +240,13 @@ public static class TripsUi
         var damage = b.Fees?.Where(f => f.FeeType.Contains("Damage", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Amount) ?? 0;
         var fuel = b.Fees?.Where(f => f.FeeType.Contains("Fuel", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Amount) ?? 0;
         // Extra km is already inside the base amount (see Backend BookingFeeTypes.IsIncludedInBase).
+        // C7: late-return fee on its own line, with the "N giờ × đ/giờ" text written at return.
+        var lateFees = b.Fees?.Where(f => string.Equals(f.FeeType, "LateFee", StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
+        var fuelFees = b.Fees?.Where(f => f.FeeType.Contains("Fuel", StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
         var other = b.Fees?.Where(f =>
             !f.FeeType.Contains("Damage", StringComparison.OrdinalIgnoreCase)
             && !f.FeeType.Contains("Fuel", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(f.FeeType, "LateFee", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(f.FeeType, "ExtraKm", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Amount) ?? 0;
         return new Dictionary<string, object?>
         {
@@ -249,6 +255,9 @@ public static class TripsUi
             ["paid"] = b.PaidAmount,
             ["extraKm"] = 0,
             ["extraFuel"] = fuel,
+            ["fuelText"] = fuelFees.Count == 0 ? null : string.Join("; ", fuelFees.Select(x => x.Description).Where(d => !string.IsNullOrWhiteSpace(d))),
+            ["late"] = lateFees.Sum(x => x.Amount),
+            ["lateText"] = lateFees.Count == 0 ? null : string.Join("; ", lateFees.Select(x => x.Description).Where(d => !string.IsNullOrWhiteSpace(d))),
             ["damage"] = damage,
             ["other"] = other
         };

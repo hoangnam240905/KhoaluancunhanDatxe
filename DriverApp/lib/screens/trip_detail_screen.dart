@@ -386,6 +386,29 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => CompleteTripDialog(
+        onSubmitReport:
+            ({
+              required odometerKm,
+              required fuelLevel,
+              exteriorCondition,
+              technicalCondition,
+              notes,
+              damageItems = const [],
+              damageEstimate,
+              damageNote,
+              leftItems,
+            }) => widget.api.completeTrip(
+              aid,
+              odometerKm: odometerKm,
+              fuelLevel: fuelLevel,
+              exteriorCondition: exteriorCondition,
+              technicalCondition: technicalCondition,
+              notes: notes,
+              damageItems: damageItems,
+              damageEstimate: damageEstimate,
+              damageNote: damageNote,
+              leftItems: leftItems,
+            ),
         onSubmit:
             ({
               required odometerKm,

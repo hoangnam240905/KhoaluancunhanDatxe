@@ -442,8 +442,16 @@ class Booking {
   final List<BookingFee> fees;
   final double? finalBaseAmount;
   final double? totalFees;
+
+  /// Sum of paid payments (deposit + settlement balance) — server field paidAmount.
+  final double paidAmount;
   final List<VehicleInspection> inspections;
   final String? cancellationReason;
+
+  /// Same formula as the web booking page ("Chi phí sau khi trả xe", C8): total after return = finalAmount
+  /// (quote + fees written at return + settlement fees); positive = still to pay, negative = refund, 0 = settled.
+  /// Null before the return.
+  double? get owedAfterReturn => finalAmount == null ? null : finalAmount! - paidAmount;
 
   Booking({
     required this.bookingId,
@@ -473,6 +481,7 @@ class Booking {
     this.fees = const [],
     this.finalBaseAmount,
     this.totalFees,
+    this.paidAmount = 0,
     this.inspections = const [],
     this.cancellationReason,
   });
@@ -524,6 +533,7 @@ class Booking {
     fees: _parseFees(json['fees']),
     finalBaseAmount: (json['finalBaseAmount'] as num?)?.toDouble(),
     totalFees: (json['totalFees'] as num?)?.toDouble(),
+    paidAmount: (json['paidAmount'] as num?)?.toDouble() ?? 0,
     inspections: _parseInspections(json['inspections']),
     cancellationReason: json['cancellationReason'] as String?,
   );

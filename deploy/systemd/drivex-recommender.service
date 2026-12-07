@@ -1,0 +1,13 @@
+[Unit]
+Description=DriveX vehicle-type recommender (FastAPI, port 8001)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/drivex/Recommender
+ExecStart=/opt/drivex/venv/bin/uvicorn app:app --host 127.0.0.1 --port 8001
+User=drivex
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

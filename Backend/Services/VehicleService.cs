@@ -96,6 +96,8 @@ public class VehicleService(CarRentalDbContext db, IRealtimePublisher? realtime 
             {
                 if (blocked.Contains(vehicle.VehicleId))
                     continue;
+                if (ScheduleConflictService.InspectionExpiresBefore(vehicle, endDate!.Value))
+                    continue;
                 if (await schedule.HasVehicleConflictAsync(vehicle.VehicleId, startDate!.Value, endDate!.Value))
                     continue;
                 rentable.Add(vehicle);

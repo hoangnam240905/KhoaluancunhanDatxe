@@ -303,6 +303,15 @@ public class CarRentalApiClient(HttpClient http, AuthSession auth)
         return (await response.Content.ReadFromJsonAsync<BookingResponse>(JsonOptions), code);
     }
 
+    /// <summary>C8: customer reports an item lost in the car (Backend allows it up to 7 days after the trip).</summary>
+    public async Task<string?> ReportLostItemAsync(int bookingId, string description)
+    {
+        using var request = CreateRequest(HttpMethod.Post, $"/api/bookings/{bookingId}/lost-items");
+        request.Content = JsonContent.Create(new { description });
+        var response = await http.SendAsync(request);
+        return response.IsSuccessStatusCode ? null : await GetErrorAsync(response) ?? "Không gửi được báo thất lạc.";
+    }
+
     public async Task<(BookingResponse? Data, string? Error)> CancelBookingAsync(int id, string cancellationReason)
     {
         using var request = CreateRequest(HttpMethod.Post, $"/api/bookings/{id}/cancel");
@@ -830,6 +839,25 @@ public class CarRentalApiClient(HttpClient http, AuthSession auth)
 
     // ---- Vehicle change (plan1.md Phần I) ----
 
+    /// <summary>C6 demo: what if this running trip came back N hours late? (nothing is saved)</summary>
+    public async Task<(LateReturnRiskResponse? Data, string? Error)> SimulateLateReturnAsync(int bookingId, double hours)
+    {
+        using var request = CreateRequest(HttpMethod.Post, $"/api/dispatch/bookings/{bookingId}/simulate-late-return");
+        request.Content = JsonContent.Create(new { hours });
+        var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) return (null, await GetErrorAsync(response) ?? "Không giả lập được trả trễ.");
+        return (await response.Content.ReadFromJsonAsync<LateReturnRiskResponse>(JsonOptions), null);
+    }
+
+    /// <summary>C6: running trips already past their planned end and the next trips they block.</summary>
+    public async Task<List<LateReturnRiskResponse>> GetLateReturnRisksAsync()
+    {
+        using var request = CreateRequest(HttpMethod.Get, "/api/dispatch/late-return-risks");
+        var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) return [];
+        return await response.Content.ReadFromJsonAsync<List<LateReturnRiskResponse>>(JsonOptions) ?? [];
+    }
+
     public async Task<(VehicleChangeOptionsResponse? Data, string? Error)> GetVehicleChangeOptionsAsync(int bookingId)
     {
         using var request = CreateRequest(HttpMethod.Get, $"/api/dispatch/bookings/{bookingId}/vehicle-change-options");
@@ -1209,12 +1237,17 @@ public class CarRentalApiClient(HttpClient http, AuthSession auth)
     /// Step 4.2: Customer JWT → GET /api/recommendations?topK=…
     /// Does not send customerId (Backend reads it from JWT).
     /// </summary>
-    public async Task<(RecommendationResponse? Data, string? Error, int StatusCode)> GetRecommendationsAsync(int topK = 5)
+    public async Task<(RecommendationResponse? Data, string? Error, int StatusCode)> GetRecommendationsAsync(
+        int topK = 5, DateTime? start = null, DateTime? end = null)
     {
         if (topK is < 1 or > 10)
             topK = 5;
 
-        using var request = CreateRequest(HttpMethod.Get, $"/api/recommendations?topK={topK}");
+        // Rental window (council review C3): Backend then drops cars already booked in that window.
+        var url = $"/api/recommendations?topK={topK}";
+        if (start is DateTime s && end is DateTime e && e > s)
+            url += $"&startDate={Uri.EscapeDataString(s.ToString("yyyy-MM-ddTHH:mm:ss"))}&endDate={Uri.EscapeDataString(e.ToString("yyyy-MM-ddTHH:mm:ss"))}";
+        using var request = CreateRequest(HttpMethod.Get, url);
         HttpResponseMessage response;
         try
         {

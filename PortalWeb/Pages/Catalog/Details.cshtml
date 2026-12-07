@@ -250,7 +250,7 @@
 <div class="cd-cal-overlay" hidden data-cd-cal
      data-cd-busy-url="/catalog/busy-periods/@v.VehicleId"
      data-cd-handler-url="@Url.Page("/Catalog/Details", "BusyPeriods", new { slug = v.Slug })"
-     data-cd-api-base="@(Config["ApiBaseUrl"] ?? "")"
+     data-cd-api-base="@(Config["PublicApiBaseUrl"] ?? Config["ApiBaseUrl"] ?? "")"
      data-cd-vehicle-id="@v.VehicleId">
     <div class="cd-cal" role="dialog" aria-modal="true" aria-labelledby="cd-cal-title">
         <header class="cd-cal-head">

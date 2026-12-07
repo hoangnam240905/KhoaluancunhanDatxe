@@ -424,3 +424,10 @@
     .bd-driver { flex-wrap: wrap; }
     .bd-driver-meta { margin-left: 0; text-align: left; width: 100%; }
 }
+
+/* Action result (cancel / deposit / lost-item report) */
+.bd-flash { border-radius: 12px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-weight: 600; }
+.bd-flash-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+.bd-flash-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.bd-subhead { font-size: 0.95rem; font-weight: 700; margin: 1rem 0 0.4rem; color: #0f172a; }
+.bd-fee-desc { display: block; font-size: 0.78rem; color: #64748b; font-weight: 400; }

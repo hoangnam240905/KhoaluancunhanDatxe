@@ -5,7 +5,13 @@ namespace Backend.Data;
 
 public static class DbSeeder
 {
-    private const string DefaultPasswordHash = "$2a$11$3m3UqMzFHr5xfsLvPE47R.4tD/uIDb7SMZ/hTQFl1ZrGUl9zUdN.a";
+    internal const string DefaultPasswordHash = "$2a$11$3m3UqMzFHr5xfsLvPE47R.4tD/uIDb7SMZ/hTQFl1ZrGUl9zUdN.a";
+
+    /// <summary>
+    /// Hash given to accounts the seeders create. Default = "Password123!" (local + tests). A public host sets
+    /// Seed:DemoPassword so the demo accounts of a fresh database do not use the password published in the repo.
+    /// </summary>
+    internal static string SeedPasswordHash { get; set; } = DefaultPasswordHash;
 
     public static void Seed(CarRentalDbContext db)
     {
@@ -21,13 +27,13 @@ public static class DbSeeder
         var now = DateTime.UtcNow;
 
         db.Users.AddRange(
-            new User { Email = "admin@carrental.vn", PasswordHash = DefaultPasswordHash, FullName = "Nguyễn Văn Admin", Phone = "0901000001", RoleId = 1, CreatedAt = now },
-            new User { Email = "dispatcher@carrental.vn", PasswordHash = DefaultPasswordHash, FullName = "Trần Thị Điều Phối", Phone = "0901000002", RoleId = 2, CreatedAt = now },
-            new User { Email = "customer1@gmail.com", PasswordHash = DefaultPasswordHash, FullName = "Lê Văn Khách", Phone = "0912000001", RoleId = 3, CreatedAt = now },
-            new User { Email = "customer2@gmail.com", PasswordHash = DefaultPasswordHash, FullName = "Phạm Thị Mai", Phone = "0912000002", RoleId = 3, CreatedAt = now },
-            new User { Email = "driver1@carrental.vn", PasswordHash = DefaultPasswordHash, FullName = "Hoàng Văn Tài", Phone = "0923000001", RoleId = 4, CreatedAt = now },
-            new User { Email = "driver2@carrental.vn", PasswordHash = DefaultPasswordHash, FullName = "Võ Thị Lái", Phone = "0923000002", RoleId = 4, CreatedAt = now },
-            new User { Email = "driver3@carrental.vn", PasswordHash = DefaultPasswordHash, FullName = "Đặng Quốc Hùng", Phone = "0923000003", RoleId = 4, CreatedAt = now });
+            new User { Email = "admin@carrental.vn", PasswordHash = SeedPasswordHash, FullName = "Nguyễn Văn Admin", Phone = "0901000001", RoleId = 1, CreatedAt = now },
+            new User { Email = "dispatcher@carrental.vn", PasswordHash = SeedPasswordHash, FullName = "Trần Thị Điều Phối", Phone = "0901000002", RoleId = 2, CreatedAt = now },
+            new User { Email = "customer1@gmail.com", PasswordHash = SeedPasswordHash, FullName = "Lê Văn Khách", Phone = "0912000001", RoleId = 3, CreatedAt = now },
+            new User { Email = "customer2@gmail.com", PasswordHash = SeedPasswordHash, FullName = "Phạm Thị Mai", Phone = "0912000002", RoleId = 3, CreatedAt = now },
+            new User { Email = "driver1@carrental.vn", PasswordHash = SeedPasswordHash, FullName = "Hoàng Văn Tài", Phone = "0923000001", RoleId = 4, CreatedAt = now },
+            new User { Email = "driver2@carrental.vn", PasswordHash = SeedPasswordHash, FullName = "Võ Thị Lái", Phone = "0923000002", RoleId = 4, CreatedAt = now },
+            new User { Email = "driver3@carrental.vn", PasswordHash = SeedPasswordHash, FullName = "Đặng Quốc Hùng", Phone = "0923000003", RoleId = 4, CreatedAt = now });
         db.SaveChanges();
 
         db.Customers.AddRange(

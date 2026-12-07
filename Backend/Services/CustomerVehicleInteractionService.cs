@@ -12,6 +12,13 @@ public class CustomerVehicleInteractionService(CarRentalDbContext db)
         "VIEW", "SEARCH", "FAVORITE", "COMPARE", "BOOK", "CANCEL", "RENT", "REVIEW", InteractionLog.ClickBook
     };
 
+    /// <summary>
+    /// Client-side signals (VIEW, CLICK_BOOK) logged from web + app (council review C4). Re-opening the same car
+    /// within this window returns the existing row instead of writing another one, so refreshes do not inflate data.
+    /// </summary>
+    public static readonly TimeSpan DedupeWindow = TimeSpan.FromMinutes(30);
+    private static readonly HashSet<string> DedupedTypes = new(StringComparer.OrdinalIgnoreCase) { "VIEW", InteractionLog.ClickBook };
+
     public const string ServerOnlyType =
         "BOOK, RENT và CANCEL do hệ thống tự ghi khi đặt, nhận và hủy xe.";
 
@@ -32,11 +39,24 @@ public class CustomerVehicleInteractionService(CarRentalDbContext db)
         if (InteractionLog.ServerOnlyTypes.Contains(type))
             return (null, ServerOnlyType, StatusCodes.Status400BadRequest);
 
+        var normalized = type.ToUpperInvariant();
+        if (DedupedTypes.Contains(normalized))
+        {
+            var since = DateTime.UtcNow - DedupeWindow;
+            var recent = await db.CustomerVehicleInteractions.AsNoTracking()
+                .Where(i => i.CustomerId == customerId && i.VehicleId == request.VehicleId
+                    && i.InteractionType == normalized && i.CreatedAt >= since)
+                .OrderByDescending(i => i.CreatedAt)
+                .FirstOrDefaultAsync();
+            if (recent is not null)
+                return (Map(recent), null, StatusCodes.Status200OK);
+        }
+
         var row = new CustomerVehicleInteraction
         {
             CustomerId = customerId,
             VehicleId = request.VehicleId,
-            InteractionType = type.ToUpperInvariant(),
+            InteractionType = normalized,
             CreatedAt = DateTime.UtcNow
         };
         db.CustomerVehicleInteractions.Add(row);

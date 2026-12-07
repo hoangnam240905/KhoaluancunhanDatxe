@@ -25,6 +25,9 @@ public class V7VehicleSyncTests
         }
     }
 
+    /// <summary>The whole CarFit-AI catalog (council review 2026-12-05).</summary>
+    private const int CatalogSize = 250;
+
     [Fact]
     public void Sync_inserts_catalog_idempotently_and_writes_map()
     {
@@ -44,17 +47,17 @@ public class V7VehicleSyncTests
             overwrite: true);
 
         var first = V7VehicleSeeder.Sync(iso.Db, workDir, NullLogger.Instance);
-        Assert.Equal(40, first.CatalogCount);
-        Assert.Equal(40, first.Inserted);
+        Assert.Equal(CatalogSize, first.CatalogCount);
+        Assert.Equal(CatalogSize, first.Inserted);
         Assert.Equal(0, first.SkippedExisting);
-        Assert.Equal(40, first.CarIdToVehicleId.Count);
+        Assert.Equal(CatalogSize, first.CarIdToVehicleId.Count);
         Assert.Empty(first.Warnings);
         Assert.True(File.Exists(first.MapPath));
 
         // Existing VehicleIds untouched
         var afterFirstIds = iso.Db.Vehicles.Select(v => v.VehicleId).OrderBy(x => x).ToList();
         Assert.All(beforeIds, id => Assert.Contains(id, afterFirstIds));
-        Assert.Equal(beforeIds.Count + 40, afterFirstIds.Count);
+        Assert.Equal(beforeIds.Count + CatalogSize, afterFirstIds.Count);
 
         var bookingAfter = iso.Db.Bookings
             .Where(b => b.AssignedVehicleId != null)
@@ -66,28 +69,27 @@ public class V7VehicleSyncTests
         // Idempotent second run
         var second = V7VehicleSeeder.Sync(iso.Db, workDir, NullLogger.Instance);
         Assert.Equal(0, second.Inserted);
-        Assert.Equal(40, second.SkippedExisting);
+        Assert.Equal(CatalogSize, second.SkippedExisting);
         Assert.Equal(first.CarIdToVehicleId.Count, second.CarIdToVehicleId.Count);
         Assert.Equal(
             first.CarIdToVehicleId.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value)),
             second.CarIdToVehicleId.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value)));
 
-        Assert.Equal(beforeIds.Count + 40, iso.Db.Vehicles.Count());
+        Assert.Equal(beforeIds.Count + CatalogSize, iso.Db.Vehicles.Count());
 
         // Duplicate checks
-        Assert.Equal(40, second.CarIdToVehicleId.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(40, second.CarIdToVehicleId.Values.Distinct().Count());
+        Assert.Equal(CatalogSize, second.CarIdToVehicleId.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(CatalogSize, second.CarIdToVehicleId.Values.Distinct().Count());
         var v7Plates = iso.Db.Vehicles.Where(v => v.LicensePlate.StartsWith("V7-"))
             .Select(v => v.LicensePlate).ToList();
         Assert.Equal(v7Plates.Count, v7Plates.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(second.CarIdToVehicleId.Values, id => Assert.True(iso.Db.Vehicles.Any(v => v.VehicleId == id)));
 
-        // Brand+Model exact uniqueness for seeded V7 rows
+        // One fleet car per catalog car_id (the full catalog repeats make + model, so the car_id note is the key)
         var seeded = iso.Db.Vehicles.Where(v => v.Notes != null && v.Notes.StartsWith("v7:")).ToList();
-        Assert.Equal(40, seeded.Count);
+        Assert.Equal(CatalogSize, seeded.Count);
         Assert.All(seeded, v => Assert.Equal("Available", v.Status));
-        var brandModel = seeded.Select(v => (v.Brand.ToLowerInvariant(), v.Model.ToLowerInvariant())).ToList();
-        Assert.Equal(brandModel.Count, brandModel.Distinct().Count());
+        Assert.Equal(seeded.Count, seeded.Select(v => v.Notes!.ToLowerInvariant()).Distinct().Count());
     }
 
     [Fact]
@@ -179,9 +181,9 @@ public class V7VehicleSyncTests
             Assert.False(string.IsNullOrWhiteSpace(r.Model));
         });
 
-        // Live Top5 may partially miss the 40-car subset; catalog proof above is mandatory.
-        Assert.True(top5Mapped.Count >= 0); // recorded for report; non-negative
-        Assert.Equal(40, sync.CarIdToVehicleId.Count);
+        // The fleet now holds every catalog car, so the live Python Top 5 always maps to 5 real vehicles.
+        Assert.Equal(5, top5Mapped.Count);
+        Assert.Equal(CatalogSize, sync.CarIdToVehicleId.Count);
     }
 
     private static IRecommendationService FakePython(

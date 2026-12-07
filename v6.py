@@ -179,6 +179,8 @@ preprocessor = ColumnTransformer(
 # Random Forest
 rf_model = RandomForestClassifier(
     n_estimators=200,
+    max_depth=8,
+    min_samples_leaf=5,
     random_state=42,
     class_weight="balanced"
 )

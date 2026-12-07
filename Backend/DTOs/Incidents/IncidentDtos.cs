@@ -22,7 +22,8 @@ public record IncidentResponse(
     DateTime? ResolvedAt = null,
     string? ResolutionNote = null,
     string? ReportedByName = null,
-    string? ReportedByRole = null);
+    string? ReportedByRole = null,
+    decimal? EstimatedCost = null);
 
 /// <summary>Dispatcher closes an incident; the note says what was done.</summary>
 public record ResolveIncidentRequest(string? Note);

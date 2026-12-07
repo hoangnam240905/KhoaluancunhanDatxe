@@ -46,6 +46,8 @@ builder.Services.AddScoped<Backend.Services.Chatbot.ChatbotService>();
 builder.Services.AddScoped<Backend.Services.Chatbot.ChatbotHistoryService>();
 builder.Services.AddScoped<FavoriteVehicleService>();
 builder.Services.AddScoped<DispatchService>();
+builder.Services.AddScoped<LateReturnRiskService>(); // council review C6
+builder.Services.AddScoped<ReturnReportService>(); // council review C8
 builder.Services.AddScoped<DriverEligibilityService>();
 builder.Services.AddScoped<DriverService>();
 builder.Services.AddScoped<PaymentService>();
@@ -153,6 +155,12 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+// Behind a reverse proxy on the same host (Caddy/nginx, deploy/): trust X-Forwarded-For/Proto from loopback only.
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+});
 if (useSmtp)
     app.Logger.LogInformation("Email delivery: SMTP.");
 else if (emailEnabled)
@@ -199,7 +207,10 @@ using (var scope = app.Services.CreateScope())
     db.EnsureSqlitePersonLicensesTable();
     db.EnsureSqliteVehicleChangesTable();
     db.EnsureSqliteIncidentReportsOptionalDriver();
+    db.EnsureSqliteIncidentEstimatedCostColumn();
     db.EnsureSqliteReviewsOptionalDriver();
+    if (app.Configuration["Seed:DemoPassword"] is { Length: >= 8 } demoPassword)
+        DbSeeder.SeedPasswordHash = BCrypt.Net.BCrypt.HashPassword(demoPassword); // only for accounts created now
     DbSeeder.Seed(db);
     VehicleModelImages.Seed(db); // plan1.md Giai đoạn 5: photo of each car's real model (idempotent)
     if (ShouldSeedDemoRich(app.Configuration, connectionString))
@@ -228,6 +239,7 @@ using (var scope = app.Services.CreateScope())
             v7MapStore.Replace(sync.CarIdToVehicleId);
             foreach (var w in sync.Warnings)
                 app.Logger.LogWarning("V7 sync warning: {Warning}", w);
+            VehicleModelImages.Seed(db); // photos for cars the sync just added (idempotent)
         }
         else
         {
@@ -242,6 +254,14 @@ using (var scope = app.Services.CreateScope())
     {
         app.Logger.LogError(ex, "V7 vehicle sync failed; continuing without refreshing map.");
         v7MapStore.Replace(Backend.Data.V7VehicleSeeder.LoadMap(dataDir));
+    }
+
+    if (allowSync)
+    {
+        // Council review 2026-12-05: more drivers than cars in the demo database (idempotent top-up),
+        // then copy their licences into PersonLicenses.
+        DemoDriverSeeder.EnsureDrivers(db, DemoDriverSeeder.DefaultTarget, app.Logger);
+        PersonLicenseBackfill.Run(db);
     }
 }
 

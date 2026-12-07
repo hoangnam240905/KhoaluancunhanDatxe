@@ -42,6 +42,9 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen>
     _tabController = TabController(length: 3, vsync: this);
     _rentalMode = widget.initialRentalMode ?? 'WithDriver';
     _loadFavorite();
+    if (widget.isLoggedIn && widget.vehicleId != null) {
+      widget.api.logVehicleInteraction(widget.vehicleId!, 'VIEW');
+    }
   }
 
   Future<void> _loadFavorite() async {
@@ -93,6 +96,9 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen>
         MaterialPageRoute(builder: (_) => const LoginScreen()),
       );
       return;
+    }
+    if (widget.vehicleId != null) {
+      widget.api.logVehicleInteraction(widget.vehicleId!, 'CLICK_BOOK');
     }
     Navigator.push(
       context,

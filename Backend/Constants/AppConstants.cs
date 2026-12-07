@@ -191,6 +191,9 @@ public static class IncidentTypes
     public const string VehicleIssue = "VehicleIssue";
     public const string CustomerIssue = "CustomerIssue";
     public const string Other = "Other";
+    /// <summary>C8: written by the system from the return report / the customer's lost-item report (not a manual choice).</summary>
+    public const string ReturnDamage = "ReturnDamage";
+    public const string LostItem = "LostItem";
 
     public static bool TryResolve(string? incidentType, out string resolved)
     {

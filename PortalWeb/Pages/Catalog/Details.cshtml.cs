@@ -41,6 +41,14 @@ public class DetailsModel(CarRentalApiClient api, AuthSession auth) : PageModel
                 return NotFound();
         }
 
+        // Council review C4: a logged-in customer opening a car's page is a VIEW signal (Backend dedupes 30 min).
+        // History only — never blocks the page.
+        if (auth.IsLoggedIn && auth.Role == "Customer" && Vehicle.VehicleId is int viewedId and > 0)
+        {
+            try { await api.CreateCustomerVehicleInteractionAsync(viewedId, "VIEW"); }
+            catch (Exception) { /* logging must not break the page */ }
+        }
+
         RateTiers = CatalogUi.RateTiers(Vehicle.PricePerDay);
         Reviews = [];
         return Page();

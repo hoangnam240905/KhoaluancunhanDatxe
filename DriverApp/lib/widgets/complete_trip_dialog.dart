@@ -12,6 +12,29 @@ typedef CompleteTripSubmit =
       String? notes,
     });
 
+/// C8: completing a trip can also report damage / belongings left in the car.
+typedef CompleteTripReportSubmit =
+    Future<String> Function({
+      required double odometerKm,
+      required double fuelLevel,
+      String? exteriorCondition,
+      String? technicalCondition,
+      String? notes,
+      List<String> damageItems,
+      double? damageEstimate,
+      String? damageNote,
+      String? leftItems,
+    });
+
+/// Codes sent to the Backend (ReturnReportService) and their labels.
+const Map<String, String> kDamageItems = {
+  'Scratch': 'Trầy xước',
+  'Dent': 'Móp / va quẹt',
+  'FlatTyre': 'Thủng / hỏng lốp',
+  'BrokenEquipment': 'Hỏng thiết bị',
+  'Other': 'Khác',
+};
+
 /// Owns TextEditingControllers for the complete-trip form so they are
 /// disposed in [State.dispose] after the route unmounts — not by the caller
 /// while the dialog is still in the tree.
@@ -19,6 +42,7 @@ class CompleteTripDialog extends StatefulWidget {
   const CompleteTripDialog({
     super.key,
     required this.onSubmit,
+    this.onSubmitReport,
     this.title = 'Hoàn thành chuyến',
     this.description =
         'Nhập số km, mức nhiên liệu và tình trạng xe khi kết thúc chuyến.',
@@ -47,6 +71,9 @@ class CompleteTripDialog extends StatefulWidget {
 
   final CompleteTripSubmit onSubmit;
 
+  /// When set, the dialog shows the damage / left-items section and submits through this callback.
+  final CompleteTripReportSubmit? onSubmitReport;
+
   @override
   State<CompleteTripDialog> createState() => _CompleteTripDialogState();
 }
@@ -57,6 +84,10 @@ class _CompleteTripDialogState extends State<CompleteTripDialog> {
   final _exterior = TextEditingController();
   final _technical = TextEditingController();
   final _notes = TextEditingController();
+  final _estimate = TextEditingController();
+  final _damageNote = TextEditingController();
+  final _leftItems = TextEditingController();
+  final Set<String> _damage = {};
   bool _submitting = false;
   String? _error;
 
@@ -80,6 +111,9 @@ class _CompleteTripDialogState extends State<CompleteTripDialog> {
     _exterior.dispose();
     _technical.dispose();
     _notes.dispose();
+    _estimate.dispose();
+    _damageNote.dispose();
+    _leftItems.dispose();
     super.dispose();
   }
 
@@ -91,18 +125,44 @@ class _CompleteTripDialogState extends State<CompleteTripDialog> {
       return;
     }
     final fields = parsed.fields!;
+    double? estimate;
+    final estimateText = _estimate.text.replaceAll(RegExp(r'[.,\s]'), '');
+    if (estimateText.isNotEmpty) {
+      estimate = double.tryParse(estimateText);
+      if (estimate == null || estimate < 0) {
+        setState(() => _error = 'Ước tính bồi thường phải là số tiền không âm.');
+        return;
+      }
+      if (estimate > 0 && _damage.isEmpty) {
+        setState(() => _error = 'Chọn mục hư hỏng trước khi nhập ước tính.');
+        return;
+      }
+    }
     setState(() {
       _submitting = true;
       _error = null;
     });
     try {
-      final message = await widget.onSubmit(
-        odometerKm: fields.odometerKm,
-        fuelLevel: fields.fuelLevel,
-        exteriorCondition: _exterior.text,
-        technicalCondition: _technical.text,
-        notes: _notes.text,
-      );
+      final report = widget.onSubmitReport;
+      final message = report != null
+          ? await report(
+              odometerKm: fields.odometerKm,
+              fuelLevel: fields.fuelLevel,
+              exteriorCondition: _exterior.text,
+              technicalCondition: _technical.text,
+              notes: _notes.text,
+              damageItems: _damage.toList(),
+              damageEstimate: estimate,
+              damageNote: _damageNote.text,
+              leftItems: _leftItems.text,
+            )
+          : await widget.onSubmit(
+              odometerKm: fields.odometerKm,
+              fuelLevel: fields.fuelLevel,
+              exteriorCondition: _exterior.text,
+              technicalCondition: _technical.text,
+              notes: _notes.text,
+            );
       if (!mounted) return;
       Navigator.of(context).pop(message);
     } catch (e) {
@@ -181,6 +241,56 @@ class _CompleteTripDialogState extends State<CompleteTripDialog> {
                 maxLines: 2,
                 decoration: const InputDecoration(labelText: 'Ghi chú (notes)'),
               ),
+              if (widget.onSubmitReport != null) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Hư hỏng phát hiện khi trả (nếu có)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final e in kDamageItems.entries)
+                      FilterChip(
+                        key: Key('damage-${e.key}'),
+                        label: Text(e.value),
+                        selected: _damage.contains(e.key),
+                        onSelected: _submitting
+                            ? null
+                            : (on) => setState(
+                                () => on ? _damage.add(e.key) : _damage.remove(e.key),
+                              ),
+                      ),
+                  ],
+                ),
+                if (_damage.isNotEmpty) ...[
+                  TextField(
+                    key: const Key('damage-estimate'),
+                    controller: _estimate,
+                    enabled: !_submitting,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Ước tính bồi thường (đ, nháp)',
+                    ),
+                  ),
+                  TextField(
+                    key: const Key('damage-note'),
+                    controller: _damageNote,
+                    enabled: !_submitting,
+                    maxLength: 300,
+                    decoration: const InputDecoration(labelText: 'Mô tả hư hỏng'),
+                  ),
+                ],
+                TextField(
+                  key: const Key('left-items'),
+                  controller: _leftItems,
+                  enabled: !_submitting,
+                  maxLength: 300,
+                  decoration: const InputDecoration(
+                    labelText: 'Đồ khách để quên trong xe',
+                  ),
+                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 8),
                 Text(_error!, style: const TextStyle(color: AppColors.danger)),

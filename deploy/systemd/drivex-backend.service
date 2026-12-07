@@ -1,0 +1,17 @@
+[Unit]
+Description=DriveX Backend (ASP.NET Core, port 5199)
+After=network.target drivex-v7.service drivex-recommender.service
+
+[Service]
+WorkingDirectory=/opt/drivex/backend
+ExecStart=/usr/bin/dotnet /opt/drivex/backend/Backend.dll
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=Urls=http://127.0.0.1:5199
+# Secrets (Jwt__Key, Seed__DemoPassword, Email__*): never in git — see backend.env.example
+EnvironmentFile=/etc/drivex/backend.env
+User=drivex
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -13,10 +13,16 @@ public class RecommendationsModel(CarRentalApiClient api, AuthSession auth, ILog
     public bool IsCustomer => auth.Role == "Customer";
     public string? UserName => auth.FullName;
 
-    public IActionResult OnGet()
+    /// <summary>Rental window used to hide busy cars (prefilled like the booking form; editable).</summary>
+    public DateTime Start { get; private set; }
+    public DateTime End { get; private set; }
+
+    public IActionResult OnGet(DateTime? start, DateTime? end)
     {
         var denied = RequireRole(auth, "Customer");
         if (denied is not null) return denied;
+        Start = start ?? Display.CreateBookingUi.DefaultPickup;
+        End = end is DateTime e && e > Start ? e : Start.AddDays(3);
         return Page();
     }
 
@@ -24,7 +30,7 @@ public class RecommendationsModel(CarRentalApiClient api, AuthSession auth, ILog
     /// Step 4.5: record BOOK for the chosen recommended vehicle, then continue to Create booking.
     /// CustomerId comes from Backend JWT; does not invent Favorite.
     /// </summary>
-    public async Task<IActionResult> OnGetBookAsync(int vehicleId)
+    public async Task<IActionResult> OnGetBookAsync(int vehicleId, DateTime? start = null, DateTime? end = null)
     {
         var denied = RequireRole(auth, "Customer");
         if (denied is not null) return denied;
@@ -43,21 +49,26 @@ public class RecommendationsModel(CarRentalApiClient api, AuthSession auth, ILog
         return RedirectToPage("/Customer/Bookings/Create", new
         {
             vehicleId,
-            fromRecommendation = true
+            fromRecommendation = true,
+            start = start?.ToString("yyyy-MM-ddTHH:mm"),
+            end = end?.ToString("yyyy-MM-ddTHH:mm")
         });
     }
 
     /// <summary>JSON for client loading/empty/error states. Does not send customerId.</summary>
-    public async Task<IActionResult> OnGetFetchAsync()
+    public async Task<IActionResult> OnGetFetchAsync(DateTime? start = null, DateTime? end = null)
     {
         if (!auth.IsLoggedIn)
             return new JsonResult(new { message = "Phiên đăng nhập hết hạn." }) { StatusCode = StatusCodes.Status401Unauthorized };
         if (auth.Role != "Customer")
             return new JsonResult(new { message = "Không có quyền truy cập." }) { StatusCode = StatusCodes.Status403Forbidden };
 
+        if (start.HasValue != end.HasValue || (start is DateTime s0 && end is DateTime e0 && e0 <= s0))
+            return BadRequest(new { message = "Ngày trả phải sau ngày nhận." });
+
         try
         {
-            var (data, error, status) = await api.GetRecommendationsAsync(topK: 5);
+            var (data, error, status) = await api.GetRecommendationsAsync(5, start, end);
 
             if (status is 401 or 403)
                 return new JsonResult(new { message = error ?? "Phiên đăng nhập hết hạn." }) { StatusCode = status };
@@ -103,9 +114,15 @@ public class RecommendationsModel(CarRentalApiClient api, AuthSession auth, ILog
                     seatsOk = r.SeatsOk,
                     maintenanceDue = r.MaintenanceDue,
                     fromBusinessRule = r.FromBusinessRule,
-                    primaryImageUrl = r.PrimaryImageUrl
+                    primaryImageUrl = r.PrimaryImageUrl,
+                    textSimilarity = r.TextSimilarity,
+                    structuredSimilarity = r.StructuredSimilarity,
+                    mlSegmentProbability = r.MlSegmentProbability,
+                    v7Score = r.V7Score
                 }),
-                partySize = data.PartySize
+                partySize = data.PartySize,
+                availabilityFiltered = data.AvailabilityFiltered,
+                busyFilteredCount = data.BusyFilteredCount
             });
         }
         catch (Exception ex)
